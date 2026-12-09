@@ -56,7 +56,6 @@ def plot_revenues_costs(cashflow_model: pd.DataFrame) -> gr.Plot:
     df["Total Operating Costs"] = -df["Total_Operating_Costs_mn"] * 1000
     df["Total Revenues"] = df["Total_Revenues_mn"] * 1000
     df["Target Debt Service"] = df["Target_Debt_Service_mn"] * 1000
-    df["DSCR"] = df["CFADS_mn"] / df["Target_Debt_Service_mn"]
     # Round the values to 4 decimal places
     df["DSCR"] = df["DSCR"].round(4)
 
