@@ -1,0 +1,20 @@
+cfd_round,technology,projects,repd_site_gw,published_round_gw,difference_gw,difference_pct
+AR1,Offshore wind,0,0.0,1.162,,
+AR1,Onshore wind,1,0.045,0.749,-0.704,-94.0
+AR1,Solar PV,0,0.0,0.072,,
+AR2,Offshore wind,0,0.0,3.196,,
+AR3,Offshore wind,3,5.0,5.466,-0.466,-8.5
+AR3,Onshore wind,2,0.037,0.275,-0.239,-86.7
+AR4,Offshore wind,0,0.0,6.994,,
+AR4,Onshore wind,5,0.503,1.486,-0.983,-66.1
+AR4,Solar PV,32,1.244,2.209,-0.966,-43.7
+AR5,Onshore wind,15,1.03,1.704,-0.675,-39.6
+AR5,Solar PV,42,1.774,1.928,-0.153,-8.0
+AR6,Offshore wind,4,6.335,4.942,1.393,28.2
+AR6,Onshore wind,19,0.98,0.99,-0.01,-1.0
+AR6,Solar PV,80,3.467,3.288,0.178,5.4
+AR6 & AR7a,Solar PV,1,0.05,,,
+AR7,Offshore wind,6,10.635,8.245,2.39,29.0
+AR7a,Onshore wind,22,1.168,1.306,-0.138,-10.6
+AR7a,Solar PV,144,5.243,4.905,0.338,6.9
+Investment Contract,Offshore wind,0,0.0,3.184,,

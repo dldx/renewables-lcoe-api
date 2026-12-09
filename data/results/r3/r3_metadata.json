@@ -1,0 +1,66 @@
+{
+  "programme": "R3 delta requirements",
+  "price_year": 2024,
+  "model_year": 2030,
+  "debt_rate_grid": [
+    0.045,
+    0.0525,
+    0.06,
+    0.0675,
+    0.07,
+    0.075,
+    0.0825,
+    0.09,
+    0.1,
+    0.11,
+    0.12
+  ],
+  "offered_doses_bps": [
+    0.0,
+    100.0,
+    200.0,
+    250.0
+  ],
+  "gw_increments_bps": [
+    [
+      0.0,
+      100.0
+    ],
+    [
+      100.0,
+      200.0
+    ],
+    [
+      200.0,
+      250.0
+    ],
+    [
+      0.0,
+      250.0
+    ]
+  ],
+  "credit_spread_pp": 0.025,
+  "contract_term_years": [
+    20
+  ],
+  "hurdle_round": [
+    "AR8"
+  ],
+  "merchant_price_gbp_per_mwh": 0.0,
+  "repd_source_file": "/home/durand/Git/green-rates/data/processed/repd_extract/year=2026/month=12/date=2026-12-07.parquet",
+  "repd_register_rows": 14425,
+  "screenable_register_rows": 5043,
+  "duplicate_identical_rows_dropped": 1,
+  "screenable_projects": 5042,
+  "screenable_capacity_gw": 90.6273,
+  "project_table_rows": 55462,
+  "project_table_formats": [
+    "parquet",
+    "csv.gz"
+  ],
+  "delta_semantics": "debt-facility discount to the commercial debt rate, not a WACC pass-through; tariff(i, delta) = tariff(i - delta, 0)",
+  "cost_scope": "cohort-level (technology,bucket); not project-specific",
+  "threshold_interpolation": "linear on the 4.50%-12.00% debt-rate grid; not a solved root",
+  "cost_source": "audited technology_costs.csv via cost_basis.py (DESNZ EGC 2025 central 2030)",
+  "hurdle_source": "AR8 Price and Pot Notice administrative strike prices, 2024 real GBP"
+}
