@@ -1,0 +1,94 @@
+{
+  "programme": "R3 delta requirements",
+  "price_year": 2024,
+  "model_year": 2030,
+  "debt_rate_grid": [
+    0.045,
+    0.0525,
+    0.06,
+    0.0675,
+    0.07,
+    0.075,
+    0.0825,
+    0.09,
+    0.1,
+    0.11,
+    0.12,
+    0.13,
+    0.14,
+    0.15,
+    0.16
+  ],
+  "offered_doses_bps": [
+    0.0,
+    100.0,
+    200.0,
+    250.0
+  ],
+  "gw_increments_bps": [
+    [
+      0.0,
+      100.0
+    ],
+    [
+      100.0,
+      200.0
+    ],
+    [
+      200.0,
+      250.0
+    ],
+    [
+      0.0,
+      250.0
+    ]
+  ],
+  "credit_spread_pp": 0.025,
+  "contract_term_years": [
+    20
+  ],
+  "hurdle_round": [
+    "AR8"
+  ],
+  "merchant_case": "zero",
+  "merchant_price_gbp_per_mwh": {
+    "Offshore wind": 0.0,
+    "Onshore wind": 0.0,
+    "Solar PV": 0.0
+  },
+  "merchant_basis": "no merchant revenue after the term (merchant price zero), so the plant closes at the end of the term",
+  "merchant_source": "DESNZ Energy and emissions projections: 2024 to 2050 (3 February 2026), Annex M, wholesale electricity baseload price, real 2024 prices; capture ratio from the 2025 output-weighted LCCC IMRP (Elexon FUELHH WIND; Sheffield Solar PV_Live)",
+  "engine": {
+    "price_basis": "indexed",
+    "cpi_inflation": 0.02,
+    "post_term_operation": "close_when_unprofitable",
+    "cfads_basis": "post_tax",
+    "resculpt_capped_debt": true,
+    "tax_loss_relief": true,
+    "insurance": "DESNZ basis via PyPSA-GB public_ownership.yaml generator_costs.insurance",
+    "correction": "audit 2026-12-09, findings D-C1, D-C2, D-M3 (insurance), D-M6, D-M7"
+  },
+  "population": {
+    "floating_offshore": "REPD site name or LCCC crosswalk contract technology; unpriced",
+    "superseded_revision_rows": 483,
+    "superseded_revision_mw": 10065.68,
+    "terminated_contract_rows": 24,
+    "terminated_contract_class": "terminated_cfd"
+  },
+  "repd_source_file": "/home/durand/Git/green-rates/data/processed/repd_extract/year=2026/month=12/date=2026-12-07.parquet",
+  "repd_register_rows": 14425,
+  "screenable_register_rows": 4719,
+  "duplicate_identical_rows_dropped": 1,
+  "screenable_projects": 4718,
+  "screenable_capacity_gw": 88.6857,
+  "project_table_rows": 70770,
+  "project_table_formats": [
+    "parquet",
+    "csv.gz"
+  ],
+  "delta_semantics": "debt-facility discount to the commercial debt rate, not a WACC pass-through; tariff(i, delta) = tariff(i - delta, 0)",
+  "cost_scope": "cohort-level (technology,bucket); not project-specific",
+  "threshold_interpolation": "linear on the 4.50%-16.00% debt-rate grid; not a solved root",
+  "cost_source": "audited technology_costs.csv via cost_basis.py (DESNZ EGC 2025 central 2030)",
+  "hurdle_source": "AR8 Price and Pot Notice administrative strike prices, 2024 real GBP"
+}

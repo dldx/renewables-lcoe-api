@@ -46,10 +46,24 @@ exact requirement is invented beyond the observed range.
 statement about existing operational assets or contracted CfDs. REPD records a development pipeline;
 whether a registered application is ever built is outside this screen.
 
+**Correction (2026-12-09 audit).** The screen now runs on the corrected engine (CPI-indexed strike under
+nominal rates, closure when the post-term merchant margin is negative, post-tax CFADS sculpting, tax-loss
+relief) with DESNZ-basis insurance, on the corrected population (floating offshore unpriced, superseded
+REPD revisions dropped, terminated CfDs screened as uncontracted in their own class); see
+:mod:`pipeline_screen`. The identity above still holds because the central case applies δ for the whole
+loan tenor with full pass-through; the facility-tenor and pass-through sensitivities in
+``pipeline_screen.specification_band`` break it deliberately (audit finding D-M4).
+
+**Merchant tail (2026-12-13).** After the 20-year term the plant sells into the wholesale market until the
+end of its economic life, at the DESNZ EEP 2024-2050 Reference baseload price times the observed capture
+ratio (:mod:`merchant_prices`, ``pipeline_screen.MERCHANT_CASE``). ``--merchant-case zero`` reproduces the
+results published before 2026-12-13, which valued those years at nothing.
+
 Usage::
 
     .venv/bin/python delta_requirements.py --markdown
     .venv/bin/python delta_requirements.py --write-results
+    .venv/bin/python delta_requirements.py --write-results --merchant-case zero --out-dir /tmp/r3_zero
 """
 
 from __future__ import annotations
@@ -63,6 +77,7 @@ from typing import Iterable, Optional, Sequence
 import polars as pl
 
 import cost_basis
+import merchant_prices
 import pipeline_screen as ps
 from rate_sweep import DEFAULT_CREDIT_SPREAD
 
@@ -214,7 +229,7 @@ def screenable_projects(extract: Optional[ps.RepdExtract] = None) -> tuple[ps.Re
     ``ref_id`` repeats with *different* attributes the screen refuses it, because that is a data question,
     not something to de-duplicate silently.
     """
-    source = extract if extract is not None else ps.load_repd()
+    source = extract if extract is not None else ps.load_screen_population()
     selected = tuple(project for project in source.projects if project.is_screenable)
     unique = tuple(dict.fromkeys(selected))
     seen: dict[int, ps.RepdProject] = {}
@@ -230,7 +245,7 @@ def screenable_projects(extract: Optional[ps.RepdExtract] = None) -> tuple[ps.Re
 
 def duplicate_register_rows(extract: Optional[ps.RepdExtract] = None) -> int:
     """How many screenable register rows were exact duplicates and therefore collapsed."""
-    source = extract if extract is not None else ps.load_repd()
+    source = extract if extract is not None else ps.load_screen_population()
     selected = [project for project in source.projects if project.is_screenable]
     return len(selected) - len(screenable_projects(source))
 
@@ -245,6 +260,7 @@ def project_attributes(projects: Iterable[ps.RepdProject]) -> pl.DataFrame:
             "technology": project.cost_row,
             "status": project.status,
             "bucket": project.bucket,
+            "contract_class": project.contract_class,
             "capacity_mw": float(project.capacity_mw),
             "region": project.region,
             "country": project.country,
@@ -271,6 +287,7 @@ def _cohort_metadata(grid: pl.DataFrame) -> pl.DataFrame:
             {
                 **row,
                 "contract_term_years": int(cohort_rows["contract_term_years"][0]),
+                "merchant_price_gbp_per_mwh": float(cohort_rows["merchant_price_gbp_per_mwh"][0]),
                 "hurdle_round": str(cohort_rows["hurdle_round"][0]),
                 "hurdle_source": str(cohort_rows["hurdle_source"][0]),
                 "cost_source": str(cohort_rows["cost_source"][0]),
@@ -305,7 +322,7 @@ def project_delta_table(
         DeltaRequirementError: if the extract and the grid disagree on which cohorts are screenable, if a
             required delta cannot be established, or if the threshold and grid clearing flags disagree.
     """
-    source = extract if extract is not None else ps.load_repd()
+    source = extract if extract is not None else ps.load_screen_population()
     projects = screenable_projects(source)
     if grid is None:
         grid = ps.screen(ps.build_cohorts(source.projects))
@@ -408,6 +425,7 @@ def project_delta_table(
         "technology",
         "status",
         "bucket",
+        "contract_class",
         "capacity_mw",
         "region",
         "country",
@@ -724,6 +742,7 @@ def markdown_report(
     summary: pl.DataFrame,
     extract: Optional[ps.RepdExtract] = None,
     credit_spread: float = DEFAULT_CREDIT_SPREAD,
+    merchant_price_per_mwh: merchant_prices.MerchantInput = ps.MERCHANT_CASE,
 ) -> str:
     """Render the R3 tables as markdown, so a written record cannot drift from the model.
 
@@ -731,7 +750,7 @@ def markdown_report(
     cohort summary for every grid point and the aggregate GW table, plus a sampled project excerpt that
     shows one row per technology at the reference rate.
     """
-    source = extract if extract is not None else ps.load_repd()
+    source = extract if extract is not None else ps.load_screen_population()
     lower, upper = grid_bounds_from_projects(projects)
     rates = sorted(projects["debt_rate"].unique().to_list())
 
@@ -753,8 +772,11 @@ def markdown_report(
         f"{duplicate_note}",
         "",
         (
-            "Price base: 2024 real GBP (audited cost table `price_year = 2024`); model year "
-            f"{int(ps.MODEL_YEAR)}; contract term 20 years; merchant tail zero; AR8 administrative strike "
+            "Price base: 2024 real GBP (audited cost table `price_year = 2024`); required tariffs are "
+            "CPI-indexed strikes (2.0% CPI) under nominal rates; model year "
+            f"{int(ps.MODEL_YEAR)}; contract term 20 years; "
+            f"{merchant_prices.describe(merchant_price_per_mwh, model_year=int(ps.MODEL_YEAR), lives=ps.economic_lives())}; "
+            "DESNZ-basis insurance included; AR8 administrative strike "
             "prices as the hurdle. Debt-rate grid "
             f"{lower * 100:.2f}%-{upper * 100:.2f}%; Bank Rate = debt rate - {credit_spread * 100:.2f} pp "
             "(a stated assumption, not a market quote)."
@@ -871,26 +893,37 @@ def write_results(
     extract: Optional[ps.RepdExtract] = None,
     grid: Optional[pl.DataFrame] = None,
     credit_spread: float = DEFAULT_CREDIT_SPREAD,
+    merchant_price_per_mwh: merchant_prices.MerchantInput = ps.MERCHANT_CASE,
 ) -> dict[str, Path]:
     """Write the R3 project, aggregate, cohort and provenance outputs.
 
     Args:
         out_dir: output directory; defaults to ``data/results/r3`` under this module.
         extract: REPD extract; loaded when omitted.
-        grid: R2 screen frame; built when omitted. Passed in only to avoid re-pricing in tests.
+        grid: R2 screen frame; built when omitted. Passed in only to avoid re-pricing in tests. It must
+            have been priced with ``merchant_price_per_mwh``; the metadata reads the prices from it.
         credit_spread: the stated spread.
+        merchant_price_per_mwh: the post-contract merchant case or flat price (:mod:`merchant_prices`).
 
     Returns:
         The paths written, keyed by content.
     """
-    source = extract if extract is not None else ps.load_repd()
-    frame = grid if grid is not None else ps.screen(ps.build_cohorts(source.projects))
+    source = extract if extract is not None else ps.load_screen_population()
+    frame = (
+        grid if grid is not None
+        else ps.screen(ps.build_cohorts(source.projects), merchant_price_per_mwh=merchant_price_per_mwh)
+    )
     projects = project_delta_table(grid=frame, extract=source, credit_spread=credit_spread)
     aggregates = gw_enabled_table(projects, credit_spread=credit_spread)
     summary = cohort_delta_summary(projects, credit_spread=credit_spread)
     report = markdown_report(
-        projects=projects, aggregates=aggregates, summary=summary, extract=source, credit_spread=credit_spread
+        projects=projects, aggregates=aggregates, summary=summary, extract=source, credit_spread=credit_spread,
+        merchant_price_per_mwh=merchant_price_per_mwh,
     )
+    merchant_by_technology = {
+        str(row["technology"]): float(row["merchant_price_gbp_per_mwh"])
+        for row in frame.select("technology", "merchant_price_gbp_per_mwh").unique().sort("technology").iter_rows(named=True)
+    }
 
     destination = Path(out_dir) if out_dir is not None else Path(__file__).resolve().parent / RESULTS_RELATIVE_DIR
     destination.mkdir(parents=True, exist_ok=True)
@@ -922,7 +955,35 @@ def write_results(
         "credit_spread_pp": credit_spread,
         "contract_term_years": sorted(frame["contract_term_years"].unique().to_list()),
         "hurdle_round": sorted(frame["hurdle_round"].unique().to_list()),
-        "merchant_price_gbp_per_mwh": 0.0,
+        "merchant_case": (
+            merchant_price_per_mwh if isinstance(merchant_price_per_mwh, str) else "flat"
+        ),
+        "merchant_price_gbp_per_mwh": merchant_by_technology,
+        "merchant_basis": merchant_prices.describe(
+            merchant_price_per_mwh, model_year=int(ps.MODEL_YEAR), lives=ps.economic_lives()
+        ),
+        "merchant_source": (
+            "DESNZ Energy and emissions projections: 2024 to 2050 (3 February 2026), Annex M, wholesale "
+            "electricity baseload price, real 2024 prices; capture ratio from the 2025 output-weighted LCCC IMRP "
+            "(Elexon FUELHH WIND; Sheffield Solar PV_Live)"
+        ),
+        "engine": {
+            "price_basis": "indexed",
+            "cpi_inflation": 0.02,
+            "post_term_operation": "close_when_unprofitable",
+            "cfads_basis": "post_tax",
+            "resculpt_capped_debt": True,
+            "tax_loss_relief": True,
+            "insurance": "DESNZ basis via PyPSA-GB public_ownership.yaml generator_costs.insurance",
+            "correction": "audit 2026-12-09, findings D-C1, D-C2, D-M3 (insurance), D-M6, D-M7",
+        },
+        "population": {
+            "floating_offshore": source.floating_evidence + "; unpriced",
+            "superseded_revision_rows": source.superseded_revision_rows,
+            "superseded_revision_mw": source.superseded_revision_mw,
+            "terminated_contract_rows": source.terminated_contract_rows,
+            "terminated_contract_class": ps.CONTRACT_TERMINATED,
+        },
         "repd_source_file": str(source.source_file),
         "repd_register_rows": source.register_rows,
         "screenable_register_rows": sum(1 for project in source.projects if project.is_screenable),
@@ -936,7 +997,10 @@ def write_results(
             "tariff(i, delta) = tariff(i - delta, 0)"
         ),
         "cost_scope": COST_SCOPE,
-        "threshold_interpolation": "linear on the 4.50%-12.00% debt-rate grid; not a solved root",
+        "threshold_interpolation": (
+            f"linear on the {min(frame['debt_rate'].to_list()) * 100:.2f}%-"
+            f"{max(frame['debt_rate'].to_list()) * 100:.2f}% debt-rate grid; not a solved root"
+        ),
         "cost_source": "audited technology_costs.csv via cost_basis.py (DESNZ EGC 2025 central 2030)",
         "hurdle_source": "AR8 Price and Pot Notice administrative strike prices, 2024 real GBP",
     }
@@ -950,20 +1014,31 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--markdown", action="store_true", help="print the markdown report (default)")
     parser.add_argument("--write-results", action="store_true", help="write CSV/JSON/markdown under data/results/r3")
     parser.add_argument("--out-dir", default=None, help="override the results directory")
+    parser.add_argument(
+        "--merchant-case", choices=sorted(merchant_prices.CASES), default=ps.MERCHANT_CASE,
+        help="post-contract merchant case (merchant_prices.py); 'zero' reproduces results before 2026-12-13",
+    )
     args = parser.parse_args(argv)
 
-    extract = ps.load_repd()
-    grid = ps.screen(ps.build_cohorts(extract.projects), round_id=args.round)
+    extract = ps.load_screen_population()
+    grid = ps.screen(ps.build_cohorts(extract.projects), round_id=args.round, merchant_price_per_mwh=args.merchant_case)
     projects = project_delta_table(grid=grid, extract=extract)
     aggregates = gw_enabled_table(projects)
     summary = cohort_delta_summary(projects)
 
     if args.write_results:
-        paths = write_results(out_dir=args.out_dir, extract=extract, grid=grid)
+        paths = write_results(
+            out_dir=args.out_dir, extract=extract, grid=grid, merchant_price_per_mwh=args.merchant_case
+        )
         for key, path in paths.items():
             print(f"{key}: {path}")
         return 0
-    print(markdown_report(projects=projects, aggregates=aggregates, summary=summary, extract=extract))
+    print(
+        markdown_report(
+            projects=projects, aggregates=aggregates, summary=summary, extract=extract,
+            merchant_price_per_mwh=args.merchant_case,
+        )
+    )
     return 0
 
 

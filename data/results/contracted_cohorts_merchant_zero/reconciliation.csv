@@ -1,0 +1,9 @@
+bucket,technology,projects,capacity_gw
+committed,Offshore wind,7,11.84
+committed,Onshore wind,19,1.7
+committed,Solar PV,52,2.01
+committed,All three,78,15.55
+consented,Offshore wind,8,13.94
+consented,Onshore wind,53,2.67
+consented,Solar PV,260,10.22
+consented,All three,321,26.83

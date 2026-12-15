@@ -65,13 +65,32 @@ cleared in 2022 was bid against 2021-22 capital costs and a much higher offshore
 today's basis is a *current-cost pressure* observation, never a claim about the bid. The record states that
 for every round it reports.
 
+**Correction (2026-12-09 audit).** Required tariffs now come from the corrected engine (CPI-indexed strike
+under nominal rates, closure at the end of the term when there is no merchant revenue, post-tax CFADS
+sculpting, tax-loss relief) with DESNZ-basis insurance (findings D-C1, D-C2, D-M3, D-M7). Three scope
+corrections follow finding D-M6: a contract the LCCC register records as **Live** (an operating asset) is
+excluded like a terminated one; floating offshore is identified explicitly and reported as unpriced; and
+**no green discount is applied to committed (post-financial-close) capacity**. For consented contracted
+capacity a discount on a fixed-strike contract is a transfer to shareholders unless the strike is rebased
+(the AGENTS.md scope rule), so the δ columns are a counterfactual for a refinance-and-rebase design, not a
+bill saving. Headline capacity is the contracted capacity, not the REPD site capacity.
+
+**Merchant tail (2026-12-13).** After its contract term each project sells into the wholesale market until
+the end of its economic life, at the DESNZ EEP 2024-2050 Reference baseload price times the observed capture
+ratio (:mod:`merchant_prices`). The window depends on the term: a 15-year AR1-AR6 contract from 2030 sells
+merchant from 2045, a 20-year AR7 contract from 2050. ``--merchant-case zero`` reproduces the results
+published before 2026-12-13.
+
 Usage::
 
     .venv/bin/python contracted_cohorts.py --write
     .venv/bin/python contracted_cohorts.py --markdown
+    .venv/bin/python contracted_cohorts.py --write --merchant-case zero --directory /tmp/cc_zero
 """
 
 from __future__ import annotations
+
+import dataclasses
 
 import argparse
 import csv
@@ -87,8 +106,10 @@ import polars as pl
 import admin_strikes
 import cfd_inputs
 import cost_basis
+import merchant_prices
 import pipeline_screen
 from cost_basis import CostBasisError
+from merchant_prices import MerchantInput
 from model import calculate_lcoe
 from pipeline_screen import RepdProject
 
@@ -151,6 +172,7 @@ BLENDED = "blended_contracts"
 AMBIGUOUS_ROUND = "ambiguous_round_label"
 AMBIGUOUS_IDENTIFICATION = "ambiguous_identification"
 TERMINATED = "terminated_contract"
+LIVE_CONTRACT = "live_contract"
 UNPRICED_SEGMENT = "unpriced_segment"
 NO_PUBLISHED_PRICE = "no_published_price"
 OUT_OF_SCOPE = "out_of_scope_status"
@@ -173,6 +195,9 @@ MODEL_YEAR = pipeline_screen.MODEL_YEAR
 
 #: The technologies the test prices, in report order.
 TECHNOLOGIES = ("Offshore wind", "Onshore wind", "Solar PV")
+
+#: The post-contract merchant case the test prices by default (``pipeline_screen.MERCHANT_CASE``).
+MERCHANT_CASE = pipeline_screen.MERCHANT_CASE
 
 
 class ContractedCohortError(CostBasisError):
@@ -526,6 +551,16 @@ class ContractSlice:
         """Whether every LCCC contract in the slice is recorded as Terminated."""
         return bool(self.statuses) and all(status.strip().lower() == "terminated" for status in self.statuses)
 
+    @property
+    def is_live(self) -> bool:
+        """Whether every LCCC contract in the slice is recorded as Live, i.e. the asset is generating.
+
+        The register's ``Live (Pre-FIC)`` and ``Live (Post-FIC)`` statuses both mean the contract has started
+        paying; such an asset is operational, so re-pricing it would be a refinancing question, which is
+        out of scope here (audit finding D-M6; e.g. Sneddon Law).
+        """
+        return bool(self.statuses) and all(status.strip().lower().startswith("live") for status in self.statuses)
+
 
 @dataclass(frozen=True)
 class ContractRecord:
@@ -786,10 +821,16 @@ def identify_contracts_by_name(
         contract-level source reaches but cannot attribute unambiguously.
     """
     excluded = set(exclude_ref_ids or ())
+    # A floating scheme is unpriced (no audited cost row) but REPD registers it as Wind Offshore, and its
+    # contract -- e.g. a Terminated one -- must still be found, so it is matched in the offshore family.
     sites = {
-        project.ref_id: project
+        project.ref_id: (
+            dataclasses.replace(project, cost_row="Offshore wind")
+            if project.technology_type == pipeline_screen.FLOATING_LABEL
+            else project
+        )
         for project in extract.projects
-        if project.cost_row in TECHNOLOGIES
+        if (project.cost_row in TECHNOLOGIES or project.technology_type == pipeline_screen.FLOATING_LABEL)
         and project.is_contracted
         and project.bucket in IN_SCOPE_BUCKETS
         and project.ref_id not in excluded
@@ -1221,7 +1262,22 @@ def assess_project(
     """
     base = dict(project=project, operator=operator, cost_row=project.cost_row, reason="", quality=UNPRICED_SEGMENT)
     if project.cost_row is None:
-        return Assessment(**{**base, "quality": UNPRICED_SEGMENT, "reason": "no audited cost row"})
+        identified = tuple(slices_by_ref.get(project.ref_id, ())) if slices_by_ref else ()
+        if identified and all(item.is_terminated for item in identified):
+            return Assessment(
+                **{
+                    **base,
+                    "quality": TERMINATED,
+                    "reason": "every identified contract on the site is recorded as Terminated by the LCCC register",
+                    "dropped_slices": identified,
+                }
+            )
+        reason = (
+            "floating offshore wind: no audited cost row"
+            if project.technology_type == pipeline_screen.FLOATING_LABEL
+            else "no audited cost row"
+        )
+        return Assessment(**{**base, "quality": UNPRICED_SEGMENT, "reason": reason, "dropped_slices": identified})
     if project.bucket not in IN_SCOPE_BUCKETS:
         return Assessment(**{**base, "quality": OUT_OF_SCOPE, "reason": f"REPD status bucket {project.bucket!r}"})
     if not project.cfd_round:
@@ -1253,6 +1309,20 @@ def assess_project(
                 "dropped_slices": dropped,
             }
         )
+    live = tuple(item for item in candidate_slices if item.is_live)
+    if live and len(live) == len(candidate_slices):
+        return Assessment(
+            **{
+                **base,
+                "quality": LIVE_CONTRACT,
+                "reason": "every identified contract on the site is recorded as Live by the LCCC register: an "
+                "operating asset, which this pre-FID test does not price",
+                "dropped_slices": dropped + live,
+            }
+        )
+    if live:
+        dropped = dropped + live
+        candidate_slices = tuple(item for item in candidate_slices if not item.is_live)
     if candidate_slices:
         slices = candidate_slices
         identified = "crosswalk"
@@ -1272,7 +1342,7 @@ def assess_project(
     notes: list[str] = []
     if dropped:
         notes.append(
-            "some contract slices dropped as Terminated (LCCC register): "
+            "some contract slices dropped as Terminated or Live (LCCC register): "
             + ", ".join(f"{item.round_id}/{item.strike_technology} {item.weight_mw:.1f} MW" for item in dropped)
         )
     if identified == "repd_round":
@@ -1426,7 +1496,8 @@ def assess_population(
             ambiguous_identification=ambiguity.get(project.ref_id),
         )
         for project in extract.projects
-        if project.cost_row in TECHNOLOGIES and project.is_contracted
+        if (project.cost_row in TECHNOLOGIES or project.technology_type == pipeline_screen.FLOATING_LABEL)
+        and project.is_contracted
     )
 
 
@@ -1459,6 +1530,7 @@ def _grid_rows(
     debt_rates: tuple[float, ...],
     discounts: tuple[float, ...],
     model_year: int,
+    merchant_price_per_mwh: MerchantInput = MERCHANT_CASE,
 ) -> tuple[tuple, ...]:
     """The required tariff at every (technology, term, rate, discount), solved once per process.
 
@@ -1473,8 +1545,10 @@ def _grid_rows(
         for term in terms:
             cohort = pipeline_screen.Cohort(cost_row=technology, bucket="reprice", capacity_mw=0.0, projects=0)
             priced = pipeline_screen.price_cohort(
-                cohort, model_year=model_year, term_years=term, cost_rows=cost_rows, input_table=input_table
+                cohort, model_year=model_year, term_years=term, merchant_price_per_mwh=merchant_price_per_mwh,
+                cost_rows=cost_rows, input_table=input_table,
             )
+            merchant = round(float(priced.assumptions.merchant_price_per_mwh), 2)
             for discount in discounts:
                 guess = 40.0
                 for rate in debt_rates:
@@ -1490,6 +1564,7 @@ def _grid_rows(
                             float(rate),
                             float(discount),
                             round(float(tariff), 4),
+                            merchant,
                             round(priced.cost_row.capex_power_gbp_per_kw, 2),
                             round(priced.inputs.expected_load_factor, 4),
                             round(priced.inputs.use_of_system_gbp_per_kw_year, 2),
@@ -1507,11 +1582,12 @@ def required_tariff_grid(
     debt_rates: Sequence[float] = DEBT_RATES,
     discounts: Sequence[float] = GREEN_DISCOUNTS_BPS,
     model_year: int = MODEL_YEAR,
+    merchant_price_per_mwh: MerchantInput = MERCHANT_CASE,
 ) -> pl.DataFrame:
     """The audited-basis required tariff for every technology, contract term and financing point."""
     records = _grid_rows(
         tuple(technologies), tuple(int(term) for term in terms), tuple(float(rate) for rate in debt_rates),
-        tuple(float(discount) for discount in discounts), int(model_year),
+        tuple(float(discount) for discount in discounts), int(model_year), merchant_price_per_mwh,
     )
     return pl.DataFrame(
         records,
@@ -1521,6 +1597,7 @@ def required_tariff_grid(
             "debt_rate": pl.Float64,
             "green_discount_bps": pl.Float64,
             "required_tariff_gbp_per_mwh": pl.Float64,
+            "merchant_price_gbp_per_mwh": pl.Float64,
             "capex_gbp_per_kw": pl.Float64,
             "load_factor": pl.Float64,
             "use_of_system_gbp_per_kw_year": pl.Float64,
@@ -1537,6 +1614,7 @@ def reprice(
     grid: Optional[pl.DataFrame] = None,
     debt_rates: Optional[Sequence[float]] = None,
     discounts: Optional[Sequence[float]] = None,
+    merchant_price_per_mwh: MerchantInput = MERCHANT_CASE,
 ) -> pl.DataFrame:
     """Price every identified project against its own fixed strike at each financing point.
 
@@ -1546,7 +1624,8 @@ def reprice(
 
     Args:
         assessments: the assessed population; unpriced projects are skipped.
-        grid: a pre-solved tariff grid. When omitted the full R2 grid is solved.
+        grid: a pre-solved tariff grid. When omitted the full R2 grid is solved with
+            ``merchant_price_per_mwh``; a grid passed in carries its own merchant prices.
         debt_rates: the borrowing costs to report; defaults to the grid's own axis, so a caller cannot ask
             for a rate the grid has not priced.
         discounts: the policy doses to report; defaults to the grid's own axis.
@@ -1559,7 +1638,7 @@ def reprice(
         ContractedCohortError: if the grid has no cell for a (technology, term, rate, discount) the
             population needs. Silently skipping the project would understate the priced capacity.
     """
-    table = grid if grid is not None else required_tariff_grid()
+    table = grid if grid is not None else required_tariff_grid(merchant_price_per_mwh=merchant_price_per_mwh)
     rates = tuple(float(rate) for rate in (debt_rates if debt_rates is not None else sorted(set(table["debt_rate"].to_list()))))
     doses = tuple(
         float(dose) for dose in (discounts if discounts is not None else sorted(set(table["green_discount_bps"].to_list())))
@@ -1585,9 +1664,15 @@ def reprice(
             raise ContractedCohortError(
                 f"the tariff grid has no {assessment.cost_row!r} cell at {rates[0]} and δ={doses[0]}"
             ) from None
+        post_fid = assessment.project.bucket == "committed"
         for rate in rates:
             for discount in doses:
+                if post_fid and discount > 0.0:
+                    # No green discount on post-financial-close capacity (audit finding D-M6): its financing is
+                    # done, so a discount is a transfer to shareholders, not a bankability effect.
+                    continue
                 required = 0.0
+                merchant = 0.0
                 for weight, item in zip(weights, assessment.slices):
                     key = (assessment.cost_row, item.term_years, float(rate), float(discount))
                     try:
@@ -1597,6 +1682,7 @@ def reprice(
                             f"the tariff grid has no {key} cell; pass a grid that covers the population"
                         ) from None
                     required += (weight / total) * float(entry["required_tariff_gbp_per_mwh"])
+                    merchant += (weight / total) * float(entry.get("merchant_price_gbp_per_mwh") or 0.0)
                 headroom = strike - required
                 records.append(
                     {
@@ -1627,6 +1713,7 @@ def reprice(
                         "bank_rate": round(float(rate) - CREDIT_SPREAD, 6),
                         "green_discount_bps": float(discount),
                         "required_tariff_gbp_per_mwh": round(required, 2),
+                        "merchant_price_gbp_per_mwh": round(merchant, 2),
                         "headroom_gbp_per_mwh": round(headroom, 2),
                         "headroom_pct": round(headroom / strike * 100.0, 2),
                         "clears_fixed_strike": bool(required <= strike),
@@ -1770,9 +1857,15 @@ def exclusions_summary(frame: pl.DataFrame) -> pl.DataFrame:
 def assignment_summary(assessments: Sequence[Assessment]) -> pl.DataFrame:
     """Contracted capacity by how well its strike was identified -- the coverage the record must state."""
     records = []
-    for cost_row in TECHNOLOGIES:
+    for cost_row in (*TECHNOLOGIES, pipeline_screen.FLOATING_LABEL):
         for bucket in IN_SCOPE_BUCKETS:
-            subset = [a for a in assessments if a.cost_row == cost_row and a.project.bucket == bucket and a.project.is_contracted]
+            subset = [
+                a
+                for a in assessments
+                if (a.cost_row or a.project.technology_type) == cost_row
+                and a.project.bucket == bucket
+                and a.project.is_contracted
+            ]
             if not subset:
                 continue
             for quality in (
@@ -1782,6 +1875,7 @@ def assignment_summary(assessments: Sequence[Assessment]) -> pl.DataFrame:
                 AMBIGUOUS_ROUND,
                 AMBIGUOUS_IDENTIFICATION,
                 TERMINATED,
+                LIVE_CONTRACT,
                 UNPRICED_SEGMENT,
                 NO_PUBLISHED_PRICE,
             ):
@@ -1806,6 +1900,19 @@ def assignment_summary(assessments: Sequence[Assessment]) -> pl.DataFrame:
                     }
                 )
     return pl.DataFrame(records)
+
+
+def priced_contracted_gw(assessments: Sequence[Assessment]) -> float:
+    """Contracted capacity of the priced population, summed over contract slices (the headline figure).
+
+    REPD site capacity overstates it where a site's capacity exceeds its contracts (audit finding D-M6).
+    """
+    return sum(sum(item.slice.weight_mw for item in a.slices) for a in assessments if a.is_priced) / 1000.0
+
+
+def priced_site_gw(assessments: Sequence[Assessment]) -> float:
+    """REPD site capacity of the priced population, reported beside the contracted capacity."""
+    return sum(a.project.capacity_mw for a in assessments if a.is_priced) / 1000.0
 
 
 def cohort_summary(frame: pl.DataFrame, *, debt_rate: float = REFERENCE_DEBT_RATE, discount_bps: float = 0.0) -> pl.DataFrame:
@@ -1860,14 +1967,23 @@ def cohort_summary(frame: pl.DataFrame, *, debt_rate: float = REFERENCE_DEBT_RAT
     return pl.DataFrame(records)
 
 
-def clearing_by_rate(frame: pl.DataFrame, *, discount_bps: float = 0.0) -> pl.DataFrame:
-    """Contracted GW whose required revenue clears its fixed strike, at each borrowing cost."""
+def clearing_by_rate(
+    frame: pl.DataFrame, *, discount_bps: float = 0.0, buckets: Optional[Sequence[str]] = None
+) -> pl.DataFrame:
+    """Contracted GW whose required revenue clears its fixed strike, at each borrowing cost.
+
+    Capacity is the contracted capacity (contract slices), the headline basis; the REPD site capacity of the
+    same projects is reported beside it (audit finding D-M6). ``buckets`` restricts the population, e.g. to
+    ``("consented",)`` when comparing with a green-discount column, which committed capacity does not carry.
+    """
     selection = frame.filter(pl.col("green_discount_bps") == float(discount_bps))
+    if buckets is not None:
+        selection = selection.filter(pl.col("bucket").is_in(list(buckets)))
     records = []
     for rate in sorted(set(selection["debt_rate"].to_list())):
         subset = selection.filter(pl.col("debt_rate") == rate)
-        total = float(subset["capacity_mw"].sum())
-        clearing = float(subset.filter(pl.col("clears_fixed_strike"))["capacity_mw"].sum())
+        total = float(subset["contracted_capacity_mw"].sum())
+        clearing = float(subset.filter(pl.col("clears_fixed_strike"))["contracted_capacity_mw"].sum())
         records.append(
             {
                 "debt_rate": float(rate),
@@ -1876,27 +1992,47 @@ def clearing_by_rate(frame: pl.DataFrame, *, discount_bps: float = 0.0) -> pl.Da
                 "total_gw": round(total / 1000.0, 2),
                 "clearing_gw": round(clearing / 1000.0, 2),
                 "clearing_share_pct": round(clearing / total * 100.0, 1) if total else None,
+                "site_total_gw": round(float(subset["capacity_mw"].sum()) / 1000.0, 2),
             }
         )
     return pl.DataFrame(records)
 
 
 def required_tariff_at(
-    technology: str, term_years: int, debt_rate: float, *, model_year: int = MODEL_YEAR
+    technology: str,
+    term_years: int,
+    debt_rate: float,
+    *,
+    model_year: int = MODEL_YEAR,
+    include_insurance: bool = True,
+    engine_overrides: Optional[Mapping[str, object]] = None,
+    merchant_price_per_mwh: MerchantInput = MERCHANT_CASE,
 ) -> float:
     """The audited-basis required tariff for one (technology, term, debt rate) cell.
 
     A convenience for one-off points outside the R2 grid (the zero-debt floor, for instance). It solves the
-    same pipeline the grid does, so it cannot disagree with it.
+    same pipeline the grid does, so it cannot disagree with it. ``include_insurance=False,
+    engine_overrides=schema.LEGACY_ENGINE_SETTINGS`` reproduces the figures published before the
+    2026-12-09 audit.
     """
     cohort = pipeline_screen.Cohort(cost_row=technology, bucket="reprice", capacity_mw=0.0, projects=0)
-    priced = pipeline_screen.price_cohort(cohort, model_year=model_year, term_years=term_years)
+    priced = pipeline_screen.price_cohort(
+        cohort,
+        model_year=model_year,
+        term_years=term_years,
+        merchant_price_per_mwh=merchant_price_per_mwh,
+        include_insurance=include_insurance,
+        engine_overrides=engine_overrides,
+    )
     return float(
         calculate_lcoe(priced.assumptions.model_copy(update={"cost_of_debt": float(debt_rate), "green_discount_bps": 0.0}))
     )
 
 
-def non_debt_floor(*, terms: Sequence[int] = (15, 20), model_year: int = MODEL_YEAR) -> pl.DataFrame:
+def non_debt_floor(
+    *, terms: Sequence[int] = (15, 20), model_year: int = MODEL_YEAR,
+    merchant_price_per_mwh: MerchantInput = MERCHANT_CASE,
+) -> pl.DataFrame:
     """The required tariff at a zero and a low commercial debt rate, which isolates the non-debt inputs.
 
     This decomposition matters for reading the gap correctly. A contracted cohort whose required tariff
@@ -1912,10 +2048,14 @@ def non_debt_floor(*, terms: Sequence[int] = (15, 20), model_year: int = MODEL_Y
                 {
                     "technology": technology,
                     "contract_term_years": int(term),
-                    "required_at_zero_debt": round(required_tariff_at(technology, int(term), 0.0, model_year=model_year), 2),
-                    "required_at_two_pct_debt": round(required_tariff_at(technology, int(term), 0.02, model_year=model_year), 2),
+                    "required_at_zero_debt": round(required_tariff_at(technology, int(term), 0.0, model_year=model_year, merchant_price_per_mwh=merchant_price_per_mwh), 2),
+                    "required_at_two_pct_debt": round(required_tariff_at(technology, int(term), 0.02, model_year=model_year, merchant_price_per_mwh=merchant_price_per_mwh), 2),
                     "required_at_reference_debt": round(
-                        required_tariff_at(technology, int(term), REFERENCE_DEBT_RATE, model_year=model_year), 2
+                        required_tariff_at(
+                            technology, int(term), REFERENCE_DEBT_RATE, model_year=model_year,
+                            merchant_price_per_mwh=merchant_price_per_mwh,
+                        ),
+                        2,
                     ),
                 }
             )
@@ -1995,6 +2135,7 @@ def write_outputs(
     *,
     assessments: Optional[Sequence[Assessment]] = None,
     grid: Optional[pl.DataFrame] = None,
+    merchant_price_per_mwh: MerchantInput = MERCHANT_CASE,
 ) -> list[Path]:
     """Write the rerunnable CSV set and return the paths written."""
     root = Path(directory) if directory is not None else Path(__file__).resolve().parent / RESULTS_RELATIVE_PATH
@@ -2003,7 +2144,7 @@ def write_outputs(
     assessments = tuple(assessments) if assessments is not None else assess_population(
         extract, operators=load_operators(extract)
     )
-    frame = reprice(assessments, grid=grid)
+    frame = reprice(assessments, grid=grid, merchant_price_per_mwh=merchant_price_per_mwh)
     assignments = pl.DataFrame(
         [
             {
@@ -2050,9 +2191,34 @@ def write_outputs(
     assignment_summary(assessments).write_csv(paths["assignment_coverage"])
     exclusions.write_csv(paths["exclusions"])
     reconcile_repd_contract_capacity(extract).write_csv(paths["reconciliation"])
-    clearing_by_rate(frame).write_csv(paths["clearing_by_rate"])
+    pl.concat(
+        [
+            clearing_by_rate(frame).with_columns(pl.lit("all_in_scope").alias("scope")),
+            clearing_by_rate(frame, buckets=("consented",)).with_columns(pl.lit("consented").alias("scope")),
+            clearing_by_rate(frame, discount_bps=250.0, buckets=("consented",)).with_columns(
+                pl.lit("consented").alias("scope")
+            ),
+        ]
+    ).write_csv(paths["clearing_by_rate"])
     round_capacity_check(assessments).write_csv(paths["round_capacity_check"])
     return list(paths.values())
+
+
+def _merchant_text(merchant_price_per_mwh: MerchantInput) -> str:
+    """The merchant basis for both contract terms the test prices (15 years for AR1-AR6, 20 for AR7)."""
+    lives = pipeline_screen.economic_lives()
+    if not isinstance(merchant_price_per_mwh, str) or merchant_prices.CASES.get(merchant_price_per_mwh) is None:
+        return merchant_prices.describe(merchant_price_per_mwh, model_year=MODEL_YEAR, lives=lives)
+    rows = merchant_prices.case_table(merchant_price_per_mwh, model_year=MODEL_YEAR, lives=lives)
+    prices = "; ".join(
+        f"{row['technology']} {row['contract_term_years']}-year term {row['merchant_price_gbp_per_mwh']:.2f} "
+        f"from {row['first_merchant_year']}"
+        for row in rows
+    )
+    return (
+        merchant_prices.describe(merchant_price_per_mwh, model_year=MODEL_YEAR, lives=lives, term_years=20)
+        + f". By term: {prices} GBP/MWh"
+    )
 
 
 def _table(frame: pl.DataFrame, columns: Sequence[str], headers: Sequence[str]) -> str:
@@ -2073,11 +2239,13 @@ def _table(frame: pl.DataFrame, columns: Sequence[str], headers: Sequence[str]) 
     return "\n".join(lines)
 
 
-def markdown_report(*, assessments: Optional[Sequence[Assessment]] = None) -> str:
+def markdown_report(
+    *, assessments: Optional[Sequence[Assessment]] = None, merchant_price_per_mwh: MerchantInput = MERCHANT_CASE
+) -> str:
     """Render the re-pricing test as markdown tables, so a published table cannot drift from the model."""
     extract = pipeline_screen.load_repd()
     pool = tuple(assessments) if assessments is not None else assess_population(extract, operators=load_operators(extract))
-    frame = reprice(pool)
+    frame = reprice(pool, merchant_price_per_mwh=merchant_price_per_mwh)
     blocks = [
         f"REPD extract: `{extract.source_file}` ({extract.register_rows:,} GB rows)",
         "",
@@ -2102,6 +2270,15 @@ def markdown_report(*, assessments: Optional[Sequence[Assessment]] = None) -> st
             ("Category", "Technology", "Bucket", "Projects", "GW"),
         ),
         "",
+        (
+            "Engine: CPI-indexed strike at 2.0% CPI under nominal rates; closure when the post-term merchant "
+            "margin is negative; post-tax CFADS; DESNZ-basis insurance (audit 2026-12-09). Merchant tail "
+            f"(2026-12-13): {_merchant_text(merchant_price_per_mwh)}. Committed "
+            "(post-financial-close) capacity carries no green-discount rows. Priced contracted capacity "
+            f"(contract slices): {priced_contracted_gw(pool):.2f} GW; REPD site capacity of the same projects: "
+            f"{priced_site_gw(pool):.2f} GW."
+        ),
+        "",
         "**Re-pricing at the reference borrowing cost (7.00% debt, 2024 real GBP/MWh)**",
         _table(
             cohort_summary(frame),
@@ -2123,10 +2300,19 @@ def markdown_report(*, assessments: Optional[Sequence[Assessment]] = None) -> st
             ("Round", "Technology", "Projects", "REPD site GW", "Published round GW", "Difference GW", "Difference %"),
         ),
         "",
-        "**Contracted GW clearing its own strike across the borrowing-cost grid**",
+        "**Contracted GW clearing its own strike across the borrowing-cost grid, all in-scope capacity, δ = 0**",
         _table(
-            clearing_by_rate(frame).join(
-                clearing_by_rate(frame, discount_bps=250.0),
+            clearing_by_rate(frame),
+            ("debt_rate", "bank_rate", "total_gw", "clearing_gw", "clearing_share_pct", "site_total_gw"),
+            ("Debt rate", "Bank Rate", "Contracted GW", "Clearing GW", "Share", "REPD site GW"),
+        ),
+        "",
+        "**Consented (pre-FID) contracted GW clearing its own strike, δ = 0 and δ = 250** (a discount on a "
+        "fixed strike is a transfer to shareholders unless the strike is rebased; committed capacity carries "
+        "no δ)",
+        _table(
+            clearing_by_rate(frame, buckets=("consented",)).join(
+                clearing_by_rate(frame, discount_bps=250.0, buckets=("consented",)),
                 on="debt_rate",
                 suffix="_delta250",
             ),
@@ -2149,7 +2335,7 @@ def markdown_report(*, assessments: Optional[Sequence[Assessment]] = None) -> st
         "",
         "**The non-debt floor: required tariff at a zero commercial debt rate, δ = 0**",
         _table(
-            non_debt_floor(),
+            non_debt_floor(merchant_price_per_mwh=merchant_price_per_mwh),
             ("technology", "contract_term_years", "required_at_zero_debt", "required_at_two_pct_debt", "required_at_reference_debt"),
             ("Technology", "Term", "At 0.00% debt", "At 2.00% debt", "At 7.00% debt"),
         ),
@@ -2178,12 +2364,16 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--write", action="store_true", help="write the CSV set under data/results/contracted_cohorts/")
     parser.add_argument("--markdown", action="store_true", help="print the markdown report")
     parser.add_argument("--directory", type=Path, default=None, help="output directory for --write")
+    parser.add_argument(
+        "--merchant-case", choices=sorted(merchant_prices.CASES), default=MERCHANT_CASE,
+        help="post-contract merchant case (merchant_prices.py); 'zero' reproduces results before 2026-12-13",
+    )
     args = parser.parse_args(argv)
     if args.write:
-        for path in write_outputs(args.directory):
+        for path in write_outputs(args.directory, merchant_price_per_mwh=args.merchant_case):
             print(path)
     if args.markdown or not args.write:
-        print(markdown_report())
+        print(markdown_report(merchant_price_per_mwh=args.merchant_case))
     return 0
 
 

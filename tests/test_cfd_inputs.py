@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import sys
 import unittest
+
+import numpy as np
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -92,38 +94,69 @@ class ApplyTest(unittest.TestCase):
 
 
 class DsenzCalibrationTest(unittest.TestCase):
-    """Reproduce DESNZ's own published 2030 LCOE, which is life-amortised at its stated hurdle rate.
+    """Compare with DESNZ's published 2030 LCOE on DESNZ's own basis, not on the campaign's financing basis.
 
-    DESNZ Electricity Generation Costs 2025, 'Additional Estimates 2030' sheet (2024 real GBP):
-    Large Scale Solar 60, Onshore Wind 58, Fixed Offshore Wind 103 GBP/MWh.
+    DESNZ Electricity Generation Costs 2025, 'Additional Estimates 2030' sheet (2024 real GBP): Large Scale
+    Solar 60, Onshore Wind 58, Fixed Offshore Wind 103 GBP/MWh, levelised over the economic life at a real,
+    pre-tax hurdle rate (Annex A rows 38-40, medium: offshore 8.9%, onshore and solar 7.6%).
+
+    The test this replaces pinned the engine's life-amortised tariff at a nominal 7.5% debt rate within 10%
+    of those figures. That near-match came from offsetting price-basis errors (a flat real tariff discounted
+    at nominal rates against a nominal post-tax WACC compared with a real pre-tax hurdle; audit 2026-12-09,
+    D-C1) and is withdrawn. The like-for-like comparison is: real (flat) basis, no tax, all equity at the
+    DESNZ hurdle, which the engine must reproduce as a textbook levelised cost.
     """
 
     DESNZ_LCOE = {"Offshore wind": 103.0, "Onshore wind": 58.0, "Solar PV": 60.0}
+    DESNZ_HURDLE = {"Offshore wind": 0.089, "Onshore wind": 0.076, "Solar PV": 0.076}
     CLASSES = {
         "Offshore wind": OffshoreWindAssumptions,
         "Onshore wind": OnshoreWindAssumptions,
         "Solar PV": UKLargeScaleSolarAssumptions,
     }
 
-    def test_life_amortised_tariff_reproduces_desnz_within_ten_percent(self) -> None:
-        for technology, cls in self.CLASSES.items():
-            cost = cost_basis.apply_cost_basis(cls(), technology=technology).assumptions
-            priced = cfd_inputs.apply_cfd_inputs(cost, technology=technology).assumptions
-            # DESNZ levelises over the economic life and does not model a contract term.
-            life_amortised = priced.model_copy(
-                update={"revenue_horizon_years": None, "cost_of_debt": 0.075}
-            )
-            model = calculate_lcoe(life_amortised)
-            target = self.DESNZ_LCOE[technology]
-            with self.subTest(technology=technology):
-                self.assertLess(
-                    abs(model - target) / target,
-                    0.10,
-                    f"{technology}: model {model:.2f} vs DESNZ {target:.2f}",
-                )
+    def _desnz_basis(self, technology: str):
+        applied = cost_basis.apply_cost_basis(self.CLASSES[technology](), technology=technology)
+        priced = cfd_inputs.apply_cfd_inputs(applied.assumptions, technology=technology).assumptions
+        insurance = cost_basis.insurance_for(technology, applied.capex_per_kw_total).gbp_per_kw_year
+        return priced.model_copy(
+            update={
+                "revenue_horizon_years": None,
+                "price_basis": "flat",
+                "tax_rate": 0.0,
+                "targetting_dscr": False,
+                "debt_pct_of_capital_cost": 0.0,
+                "cost_of_equity": self.DESNZ_HURDLE[technology],
+                "insurance_per_kw_year": insurance,
+            }
+        )
 
-    def test_the_contract_term_lifts_the_tariff_above_the_published_lcoe(self) -> None:
-        """A CfD must recover capital inside its term, so it must price above the life-amortised LCOE."""
+    def test_on_desnz_basis_the_engine_is_the_textbook_levelised_cost(self) -> None:
+        """PV(capex + fixed costs + variable O&M) / PV(generation), computed directly."""
+        for technology in self.CLASSES:
+            a = self._desnz_basis(technology)
+            rate = float(a.cost_of_equity)
+            years = np.arange(1, a.project_lifetime_years + 1)
+            discount = (1.0 + rate) ** -years
+            generation = a.capacity_mw * a.capacity_factor * 8760.0 * (1.0 - a.degradation_rate) ** (years - 1)
+            fixed = (
+                a.capital_cost * a.o_m_cost_pct_of_capital_cost
+                + a.capacity_mw * 1000.0 * (a.use_of_system_per_kw_year + a.insurance_per_kw_year)
+            )
+            costs = a.capital_cost + np.sum((fixed + generation * a.variable_om_per_mwh) * discount)
+            expected = costs / np.sum(generation * discount)
+            with self.subTest(technology=technology):
+                self.assertAlmostEqual(calculate_lcoe(a), expected, places=4)
+
+    def test_on_desnz_basis_the_engine_is_below_the_published_lcoe(self) -> None:
+        """The engine omits the construction period and decommissioning, both of which DESNZ includes, so
+        on a like-for-like basis it must price below DESNZ. A result above DESNZ would signal an error."""
+        for technology, target in self.DESNZ_LCOE.items():
+            with self.subTest(technology=technology):
+                self.assertLess(calculate_lcoe(self._desnz_basis(technology)), target)
+
+    def test_the_contract_term_lifts_the_tariff_above_the_life_amortised_tariff(self) -> None:
+        """A CfD must recover capital inside its term, so it must price above the life-amortised tariff."""
         cost = cost_basis.apply_cost_basis(OffshoreWindAssumptions(), technology="Offshore wind").assumptions
         priced = cfd_inputs.apply_cfd_inputs(cost, technology="Offshore wind").assumptions
         life = priced.model_copy(update={"revenue_horizon_years": None, "cost_of_debt": 0.075})

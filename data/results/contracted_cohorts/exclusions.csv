@@ -1,10 +1,10 @@
 category,technology,bucket,repd_status,cfd_round,ref_id,site_name,capacity_mw,reason
 terminated_contract,Onshore wind,consented,Awaiting Construction,AR4,3516,Beaw Field Wind Farm,59.5,every identified contract on the site is recorded as Terminated by the LCCC register
 terminated_contract,Onshore wind,consented,Awaiting Construction,AR4,6384,Mossy Hill,46.8,every identified contract on the site is recorded as Terminated by the LCCC register
-out_of_scope_status,Onshore wind,planning,Revised,AR4,4622,Viking Wind Farm,370.0,REPD status bucket 'planning'
+out_of_scope_status,Onshore wind,superseded,Superseded Revision,AR4,4622,Viking Wind Farm,370.0,REPD status bucket 'superseded'
 out_of_scope_status,Onshore wind,delivered,Operational,AR5,6828,Viking Wind Farm,443.0,REPD status bucket 'delivered'
 out_of_scope_status,Offshore wind,delivered,Operational,AR3,2540,Seagreen,1075.0,REPD status bucket 'delivered'
-unpriced_segment,Offshore wind,consented,Awaiting Construction,AR6,11851,Green Volt - Offshore Wind Farm,560.0,floating_offshore: no audited cost row for floating offshore wind; REPD registers floating projects as 'Wind Offshore' and the cost table prices fixed-bottom only
+unpriced_segment,Floating offshore wind (registered as Wind Offshore),consented,Awaiting Construction,AR6,11851,Green Volt - Offshore Wind Farm,560.0,floating offshore wind: no audited cost row
 out_of_scope_status,Solar PV,delivered,Operational,AR4,1694,Bicker Fen (previously Manor Farm),22.6,REPD status bucket 'delivered'
 out_of_scope_status,Solar PV,delivered,Operational,AR1,2044,Netley Landfill Solar,12.0,REPD status bucket 'delivered'
 out_of_scope_status,Solar PV,delivered,Operational,AR1,2108,Charity Farm (Burlton Solar Farm),14.4,REPD status bucket 'delivered'
@@ -43,13 +43,13 @@ terminated_contract,Onshore wind,consented,Awaiting Construction,AR6,5166,Pant y
 out_of_scope_status,Onshore wind,delivered,Operational,AR1,4330,Achlachan Wind Farm,10.0,REPD status bucket 'delivered'
 out_of_scope_status,Onshore wind,delivered,Operational,AR1,5598,Brenig Wind Farm,37.6,REPD status bucket 'delivered'
 out_of_scope_status,Solar PV,delivered,Operational,AR4,5659,Stokeford Farm,28.5,REPD status bucket 'delivered'
-unpriced_segment,Offshore wind,consented,Awaiting Construction,AR7,11989,Pentland Floating Offshore Wind Farm,100.0,floating_offshore: no audited cost row for floating offshore wind; REPD registers floating projects as 'Wind Offshore' and the cost table prices fixed-bottom only
+unpriced_segment,Floating offshore wind (registered as Wind Offshore),consented,Awaiting Construction,AR7,11989,Pentland Floating Offshore Wind Farm,100.0,floating offshore wind: no audited cost row
 terminated_contract,Offshore wind,committed,Under Construction,AR4,6483,The East Anglia Array - Norfolk Boreas,1400.0,every identified contract on the site is recorded as Terminated by the LCCC register
 out_of_scope_status,Solar PV,delivered,Operational,AR4,6502,Cleve Hill Solar Project,373.0,REPD status bucket 'delivered'
 terminated_contract,Solar PV,consented,Awaiting Construction,AR4,6561,Cayton Solar farm,49.9,every identified contract on the site is recorded as Terminated by the LCCC register
 out_of_scope_status,Solar PV,withdrawn,Planning Permission Expired,AR4,6580,High Green Longney Estate - Solar Farm,25.0,REPD status bucket 'withdrawn'
 out_of_scope_status,Onshore wind,delivered,Operational,AR5,7708,Limekiln Wind Farm (Extension),21.0,REPD status bucket 'delivered'
-terminated_contract,Offshore wind,consented,Awaiting Construction,AR4,6810,TwinHub (previously called Wave Hub Floating Wind),32.0,every identified contract on the site is recorded as Terminated by the LCCC register
+terminated_contract,Floating offshore wind (registered as Wind Offshore),consented,Awaiting Construction,AR4,6810,TwinHub (previously called Wave Hub Floating Wind),32.0,every identified contract on the site is recorded as Terminated by the LCCC register
 out_of_scope_status,Onshore wind,delivered,Operational,AR5,6005,Limekiln Wind Farm,79.8,REPD status bucket 'delivered'
 out_of_scope_status,Solar PV,delivered,Operational,AR4,6834,Carn Nicholas Farm (Extension),10.0,REPD status bucket 'delivered'
 out_of_scope_status,Solar PV,delivered,Operational,AR4,7223,Inkersall Grange Farm,49.9,REPD status bucket 'delivered'
@@ -57,6 +57,7 @@ terminated_contract,Solar PV,consented,Awaiting Construction,AR4,7311,Tuckey Far
 out_of_scope_status,Solar PV,delivered,Operational,AR4,7363,Bracks Farm,28.0,REPD status bucket 'delivered'
 out_of_scope_status,Solar PV,delivered,Operational,AR4,7425,Hatherden Farm,49.9,REPD status bucket 'delivered'
 out_of_scope_status,Solar PV,delivered,Operational,AR5,7451,Langford Solar Farm,35.0,REPD status bucket 'delivered'
+live_contract,Solar PV,consented,Awaiting Construction,AR4,7469,Tycroes Solar Farm,40.0,"every identified contract on the site is recorded as Live by the LCCC register: an operating asset, which this pre-FID test does not price"
 out_of_scope_status,Solar PV,planning,Revised,AR4,7546,Thorpe Bank Solar Farm,32.0,REPD status bucket 'planning'
 terminated_contract,Solar PV,consented,Awaiting Construction,AR5,7605,"Wood End, Mursley Road",36.0,every identified contract on the site is recorded as Terminated by the LCCC register
 terminated_contract,Solar PV,consented,Awaiting Construction,AR4,7616,Down Barn Farm,49.9,every identified contract on the site is recorded as Terminated by the LCCC register
@@ -65,7 +66,7 @@ terminated_contract,Solar PV,consented,Awaiting Construction,AR4,7626,Sparrow Lo
 out_of_scope_status,Solar PV,delivered,Operational,AR4,7666,Pentlow Hill,24.0,REPD status bucket 'delivered'
 terminated_contract,Solar PV,consented,Awaiting Construction,AR4,7786,Wood Lane Solar Farm,49.9,every identified contract on the site is recorded as Terminated by the LCCC register
 out_of_scope_status,Solar PV,planning,Revised,AR5,7823,Hulam Farm,49.99,REPD status bucket 'planning'
-unpriced_segment,Offshore wind,consented,Awaiting Construction,AR7,7861,Erebus - Floating Offshore Wind Demonstration Project,100.0,floating_offshore: no audited cost row for floating offshore wind; REPD registers floating projects as 'Wind Offshore' and the cost table prices fixed-bottom only
+unpriced_segment,Floating offshore wind (registered as Wind Offshore),consented,Awaiting Construction,AR7,7861,Erebus - Floating Offshore Wind Demonstration Project,100.0,floating offshore wind: no audited cost row
 out_of_scope_status,Solar PV,delivered,Operational,AR5,7889,Grimsby Solar Farm,49.9,REPD status bucket 'delivered'
 out_of_scope_status,Solar PV,withdrawn,Application Withdrawn,AR4,7902,Alfreton Solar Farm,25.0,REPD status bucket 'withdrawn'
 out_of_scope_status,Solar PV,delivered,Operational,AR4,7929,Clifton Farm,35.0,REPD status bucket 'delivered'
@@ -76,10 +77,13 @@ out_of_scope_status,Solar PV,delivered,Operational,AR4,8101,Litchardon Cross Sol
 out_of_scope_status,Onshore wind,delivered,Operational,AR1,4420,Tom Nan Clach,39.0,REPD status bucket 'delivered'
 out_of_scope_status,Solar PV,delivered,Operational,AR6,8131,"Darlington Road, Skeeby",55.0,REPD status bucket 'delivered'
 out_of_scope_status,Solar PV,delivered,Operational,AR5,8136,Kemble Wick,49.9,REPD status bucket 'delivered'
+live_contract,Solar PV,committed,Under Construction,AR4,8228,Bishampton Solar Farm,30.0,"every identified contract on the site is recorded as Live by the LCCC register: an operating asset, which this pre-FID test does not price"
 out_of_scope_status,Onshore wind,delivered,Operational,AR1,4440,Middle Muir Wind Farm,51.0,REPD status bucket 'delivered'
 out_of_scope_status,Solar PV,delivered,Operational,AR4,8251,Layer Farm - Solar Farm,49.0,REPD status bucket 'delivered'
+live_contract,Solar PV,committed,Under Construction,AR4,8257,Siddington Solar Farm,19.94,"every identified contract on the site is recorded as Live by the LCCC register: an operating asset, which this pre-FID test does not price"
 out_of_scope_status,Onshore wind,delivered,Operational,AR4,6708,Broken Cross (Former Surface Mine),48.0,REPD status bucket 'delivered'
 out_of_scope_status,Solar PV,delivered,Operational,AR4,8357,Crouch Solar Farm,49.9,REPD status bucket 'delivered'
+live_contract,Solar PV,consented,Awaiting Construction,AR4,8406,St Cleres Hall Pit Solar Array,25.0,"every identified contract on the site is recorded as Live by the LCCC register: an operating asset, which this pre-FID test does not price"
 out_of_scope_status,Onshore wind,delivered,Operational,AR5,15144,Watsonhead Wind Farm,8.4,REPD status bucket 'delivered'
 out_of_scope_status,Solar PV,delivered,Operational,AR4,8528,Doverdale - Solar Farm & Battery Storage,49.9,REPD status bucket 'delivered'
 out_of_scope_status,Solar PV,delivered,Operational,AR6,8802,Derril Water Solar Farm - Solar Farm,42.0,REPD status bucket 'delivered'
@@ -93,23 +97,26 @@ terminated_contract,Onshore wind,committed,Under Construction,AR4,6826,Douglas W
 out_of_scope_status,Solar PV,planning,Revised,AR7a,9553,"Hett Moor Farm, Hett - Solar Farm",49.9,REPD status bucket 'planning'
 out_of_scope_status,Solar PV,delivered,Operational,AR5,9785,Gammaton Moor Solar farm,32.0,REPD status bucket 'delivered'
 out_of_scope_status,Solar PV,delivered,Operational,AR6,9826,Squirrel Lane - Solar Photovoltaic Farm,12.0,REPD status bucket 'delivered'
+live_contract,Solar PV,committed,Under Construction,AR6,9941,Kiln Fields Solar Farm,17.87,"every identified contract on the site is recorded as Live by the LCCC register: an operating asset, which this pre-FID test does not price"
 out_of_scope_status,Solar PV,delivered,Operational,AR6,10088,Horsey Levels - Solar Farm,24.0,REPD status bucket 'delivered'
 out_of_scope_status,Solar PV,delivered,Operational,AR6,10778,Crays Hall Farm - Solar Arrays,25.6,REPD status bucket 'delivered'
 out_of_scope_status,Solar PV,delivered,Operational,AR6,10797,Highleadon - Solar Arrays & Battery Storage,49.9,REPD status bucket 'delivered'
 out_of_scope_status,Onshore wind,delivered,Operational,AR1,4643,Kype Muir Wind Farm,88.4,REPD status bucket 'delivered'
-out_of_scope_status,Solar PV,planning,Revised,AR6,11327,Derril Water Solar Farm - Solar Farm,42.0,REPD status bucket 'planning'
+out_of_scope_status,Solar PV,superseded,Superseded Revision,AR6,11327,Derril Water Solar Farm - Solar Farm,42.0,REPD status bucket 'superseded'
 out_of_scope_status,Solar PV,planning,Application Submitted,AR7a,11380,"Glassthorpe Hill, Flore - Solar Farm",49.9,REPD status bucket 'planning'
 out_of_scope_status,Solar PV,planning,Application Submitted,AR7a,11927,"Bolt Hall Farm, Lark Hill Road - Solar Photovoltaic Farm.",49.95,REPD status bucket 'planning'
 terminated_contract,Solar PV,consented,Awaiting Construction,AR5,12005,"Church Farm, Withington - Solar Farm",25.0,every identified contract on the site is recorded as Terminated by the LCCC register
 out_of_scope_status,Solar PV,delivered,Operational,AR5,12101,Birch Solar Farm & Battery Storage,40.0,REPD status bucket 'delivered'
+live_contract,Solar PV,consented,Awaiting Construction,AR4,12298,Scurf Dyke - Solar Farm,49.9,"every identified contract on the site is recorded as Live by the LCCC register: an operating asset, which this pre-FID test does not price"
 out_of_scope_status,Solar PV,delivered,Operational,AR4,12300,"Inkersall Road, Staveley - Solar Photovoltaic Farm And Battery Storage",31.0,REPD status bucket 'delivered'
 out_of_scope_status,Solar PV,planning,Application Submitted,AR6,12852,"Burthy Row Farm, Trefullock Moor - Solar Farm & Battery Storage",49.9,REPD status bucket 'planning'
 out_of_scope_status,Onshore wind,delivered,Operational,AR1,3846,Coire Na Cloiche Wind Farm,29.9,REPD status bucket 'delivered'
 terminated_contract,Solar PV,consented,Awaiting Construction,AR5,13020,Atherstone Hill Solar Farm,26.0,every identified contract on the site is recorded as Terminated by the LCCC register
 out_of_scope_status,Onshore wind,delivered,Operational,AR5,3502,Enoch Hill,70.0,REPD status bucket 'delivered'
-out_of_scope_status,Solar PV,planning,Revised,AR7a,13301,"Bengrove Farm, Base Lane - Solar Farm",15.0,REPD status bucket 'planning'
+out_of_scope_status,Solar PV,superseded,Superseded Revision,AR7a,13301,"Bengrove Farm, Base Lane - Solar Farm",15.0,REPD status bucket 'superseded'
 out_of_scope_status,Solar PV,delivered,Operational,AR7a,13636,"Rolleston Park Farm, Lodge Hill - Solar Farm",12.0,REPD status bucket 'delivered'
 out_of_scope_status,Onshore wind,delivered,Operational,AR6,3503,Benbrack Wind Farm,67.1,REPD status bucket 'delivered'
+live_contract,Onshore wind,committed,Under Construction,AR1,4128,Sneddon Law Community Wind Farm,45.0,"every identified contract on the site is recorded as Live by the LCCC register: an operating asset, which this pre-FID test does not price"
 out_of_scope_status,Solar PV,withdrawn,Application Withdrawn,AR6,14713,"Marsh Farm, Fobbing - Solar Arrays & Battery Storage",49.9,REPD status bucket 'withdrawn'
 terminated_contract,Onshore wind,consented,Awaiting Construction,AR5,7473,Bhlaraidh Wind Farm Extension,84.0,every identified contract on the site is recorded as Terminated by the LCCC register
 out_of_scope_status,Onshore wind,delivered,Operational,AR6,4988,Kirk Hill Wind Farm,18.8,REPD status bucket 'delivered'
@@ -119,6 +126,6 @@ out_of_scope_status,Onshore wind,planning,Revised,AR4,4258,Stranoch Wind Farm,72
 out_of_scope_status,Onshore wind,planning,Revised,AR3,6645,Druim Leathann,49.7,REPD status bucket 'planning'
 terminated_contract,Onshore wind,consented,Awaiting Construction,AR4,6665,Stornoway Wind Farm (second resubmission),196.0,every identified contract on the site is recorded as Terminated by the LCCC register
 out_of_scope_status,Onshore wind,planning,Revised,AR5,8537,Ben Sca 2 Wind Turbines,8.4,REPD status bucket 'planning'
-out_of_scope_status,Onshore wind,planning,Revised,AR5,6793,Ben Sca,29.4,REPD status bucket 'planning'
+out_of_scope_status,Onshore wind,superseded,Superseded Revision,AR5,6793,Ben Sca,29.4,REPD status bucket 'superseded'
 out_of_scope_status,Onshore wind,planning,Application Submitted,AR5,16317,Ben Sca,40.8,REPD status bucket 'planning'
 out_of_scope_status,Onshore wind,planning,Revised,AR3,4523,Uisenis/Eishken (Muaitheabhal) Wind Farm,118.8,REPD status bucket 'planning'

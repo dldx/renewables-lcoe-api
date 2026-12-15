@@ -28,7 +28,7 @@ import pipeline_screen as ps  # noqa: E402
 
 @lru_cache(maxsize=1)
 def _extract() -> ps.RepdExtract:
-    return ps.load_repd()
+    return ps.load_screen_population()
 
 
 @lru_cache(maxsize=1)
@@ -171,7 +171,27 @@ class ProjectTableTest(unittest.TestCase):
         self.assertEqual(dr.duplicate_register_rows(_extract()), 1)
         unique = _projects().select("ref_id", "capacity_mw").unique(subset=["ref_id"])
         self.assertEqual(unique.height, _projects()["ref_id"].n_unique())
-        self.assertAlmostEqual(dr.screenable_capacity_gw(_projects()), 90.6273, places=3)
+        # Reconciliation with the 90.6273 GW published before the 2026-12-09 audit (finding D-M6): remove
+        # the superseded 'Revised' duplicates and the floating offshore schemes (now unpriced), and add the
+        # pipeline schemes whose CfD the LCCC register records as Terminated (no longer a live contract).
+        projects = _extract().projects
+        superseded = sum(
+            p.capacity_mw for p in projects if p.bucket == "superseded" and p.cost_row is not None and not p.cfd_round
+        )
+        floating = sum(
+            p.capacity_mw
+            for p in projects
+            # Only floating schemes the legacy screen counted, i.e. without a CfD round label.
+            if p.technology_type == ps.FLOATING_LABEL and p.bucket in ps.PIPELINE_BUCKETS and not p.cfd_round
+        )
+        terminated = sum(
+            p.capacity_mw for p in dr.screenable_projects(_extract()) if p.contract_class == ps.CONTRACT_TERMINATED
+        )
+        self.assertGreater(superseded, 0.0)
+        self.assertGreater(floating, 0.0)
+        self.assertGreater(terminated, 0.0)
+        expected = 90.6273 - (superseded + floating - terminated) / 1000.0
+        self.assertAlmostEqual(dr.screenable_capacity_gw(_projects()), expected, places=3)
 
     def test_already_clearing_rows_require_exactly_zero(self) -> None:
         clear = _projects().filter(pl.col("clears_without_policy"))
@@ -225,28 +245,51 @@ class ProjectTableTest(unittest.TestCase):
                     checked += 1
         self.assertEqual(checked, 36)
 
-    def test_the_offshore_requirement_matches_the_r2_threshold(self) -> None:
-        at_nine = _cohort_rows("Offshore wind", rate=0.09).row(0, named=True)
-        self.assertAlmostEqual(at_nine["threshold_debt_rate"], 0.0794, delta=0.0001)
-        self.assertAlmostEqual(at_nine["required_delta_bps"], 106.4, delta=1.0)
-        self.assertEqual(at_nine["delta_status"], dr.DELTA_STATUS_INTERPOLATED)
-        self.assertFalse(at_nine["clears_at_100_bps"])
-        self.assertTrue(at_nine["clears_at_200_bps"])
+    def test_the_requirement_is_the_distance_to_the_r2_threshold(self) -> None:
+        """required_delta = (i - threshold) x 10,000 at every failing interior row, with the threshold read
+        independently from the R2 grid; and a dose clears exactly when it covers the requirement."""
+        thresholds = {
+            (row["technology"], row["bucket"]): row
+            for row in dr.cohort_thresholds(_grid()).iter_rows(named=True)
+        }
+        for row in _projects().unique(subset=["technology", "bucket", "debt_rate"]).iter_rows(named=True):
+            cohort = thresholds[(row["technology"], row["bucket"])]
+            with self.subTest(technology=row["technology"], bucket=row["bucket"], rate=row["debt_rate"]):
+                if row["clears_at_0_bps"]:
+                    self.assertEqual(row["required_delta_bps"], 0.0)
+                    continue
+                if cohort["threshold_status"] != "interior":
+                    continue
+                expected = (row["debt_rate"] - cohort["threshold_debt_rate"]) * 10_000.0
+                self.assertAlmostEqual(row["required_delta_bps"], expected, delta=0.06)
+                for dose in (100, 200, 250):
+                    # Interpolation error on the grid is a few bps; only test doses clear of the boundary.
+                    if abs(dose - expected) > 5.0:
+                        self.assertEqual(row[f"clears_at_{dose}_bps"], dose >= expected)
 
-        at_eleven = _cohort_rows("Offshore wind", rate=0.11).row(0, named=True)
-        self.assertAlmostEqual(at_eleven["required_delta_bps"], 306.4, delta=1.0)
-        self.assertGreater(at_eleven["required_delta_bps"], 250.0)
-        self.assertFalse(at_eleven["clears_at_250_bps"])
-        self.assertEqual(at_eleven["delta_status"], dr.DELTA_STATUS_INTERPOLATED)
+    def test_the_legacy_engine_reproduces_the_published_r3_requirements(self) -> None:
+        """Not a hand reference: the legacy switch must reproduce R3 as published (offshore threshold 7.94%,
+        106.4 bps at 9.00%; solar 91.3 bps at 11.00%, 191.3 bps at 12.00%)."""
+        from schema import LEGACY_ENGINE_SETTINGS
 
-    def test_the_solar_requirement_matches_the_r2_threshold(self) -> None:
-        at_eleven = _cohort_rows("Solar PV", rate=0.11).row(0, named=True)
-        self.assertAlmostEqual(at_eleven["required_delta_bps"], 91.3, delta=1.0)
-        self.assertTrue(at_eleven["clears_at_100_bps"])
-        at_twelve = _cohort_rows("Solar PV", rate=0.12).row(0, named=True)
-        self.assertAlmostEqual(at_twelve["required_delta_bps"], 191.3, delta=1.0)
-        self.assertFalse(at_twelve["clears_at_100_bps"])
-        self.assertTrue(at_twelve["clears_at_200_bps"])
+        cohorts = [
+            ps.Cohort(cost_row="Offshore wind", bucket="consented", capacity_mw=1.0, projects=1),
+            ps.Cohort(cost_row="Solar PV", bucket="consented", capacity_mw=1.0, projects=1),
+        ]
+        grid = ps.screen(
+            cohorts,
+            debt_rates=(0.045, 0.0525, 0.06, 0.0675, 0.07, 0.075, 0.0825, 0.09, 0.10, 0.11, 0.12),
+            green_discounts_bps=(0.0,),
+            engine_overrides=LEGACY_ENGINE_SETTINGS,
+            include_insurance=False,
+            merchant_price_per_mwh="zero",
+        )
+        offshore = ps.crossing_from_grid(grid, hurdle=113.0, technology="Offshore wind", bucket="consented")
+        solar = ps.crossing_from_grid(grid, hurdle=75.0, technology="Solar PV", bucket="consented")
+        self.assertAlmostEqual(offshore.debt_rate, 0.0794, delta=0.0001)
+        self.assertAlmostEqual((0.09 - offshore.debt_rate) * 10_000.0, 106.4, delta=1.0)
+        self.assertAlmostEqual((0.11 - solar.debt_rate) * 10_000.0, 91.3, delta=1.0)
+        self.assertAlmostEqual((0.12 - solar.debt_rate) * 10_000.0, 191.3, delta=1.0)
 
     def test_onshore_never_needs_a_discount_and_its_threshold_is_above_the_grid(self) -> None:
         rows = _projects().filter(pl.col("technology") == "Onshore wind")
@@ -357,54 +400,62 @@ class AggregateTest(unittest.TestCase):
             ((aggregates["bank_rate"] - (aggregates["debt_rate"] - 0.025)).abs() < 1e-9).all()
         )
 
-    def test_the_conditional_gw_answer_matches_the_r2_clearing_grid(self) -> None:
-        def enabled(rate: float, lower: float, upper: float) -> float:
-            return float(
-                _aggregates()
-                .filter(
-                    (pl.col("level") == "overall")
-                    & (pl.col("debt_rate") == rate)
-                    & (pl.col("from_bps") == lower)
-                    & (pl.col("to_bps") == upper)
-                )["gw_enabled"][0]
-            )
-
-        # At 7.00% the whole pipeline already clears, so no dose enables anything.
-        self.assertAlmostEqual(enabled(0.07, 0.0, 250.0), 0.0)
-        # At 8.25% the offshore cohort needs 31 bps, so the first increment restores it.
-        self.assertAlmostEqual(enabled(0.0825, 0.0, 100.0), 34.258, places=2)
-        self.assertAlmostEqual(enabled(0.0825, 0.0, 250.0), 34.258, places=2)
-        # At 9.00% the requirement is 106 bps, so only 100 -> 200 delivers.
-        self.assertAlmostEqual(enabled(0.09, 0.0, 100.0), 0.0, places=3)
-        self.assertAlmostEqual(enabled(0.09, 100.0, 200.0), 34.258, places=3)
-        # At 11.00% offshore is out of reach (306 bps) but solar needs 91 bps.
-        self.assertAlmostEqual(enabled(0.11, 0.0, 100.0), 36.816, places=2)
-        self.assertAlmostEqual(enabled(0.11, 0.0, 250.0), 36.816, places=2)
-        # At 12.00% solar needs 191 bps and is restored only in the second increment.
-        self.assertAlmostEqual(enabled(0.12, 0.0, 100.0), 0.0, places=3)
-        self.assertAlmostEqual(enabled(0.12, 100.0, 200.0), 36.816, places=2)
+    def test_the_conditional_gw_answer_follows_from_the_thresholds(self) -> None:
+        """GW enabled by lo -> hi at rate i is the capacity of cohorts whose threshold lies in
+        [i - hi, i - lo): the identity tariff(i, δ) = tariff(i - δ, 0), applied to thresholds read from the
+        grid rather than to the clearing flags the aggregate is built from."""
+        thresholds = {
+            (row["technology"], row["bucket"]): row
+            for row in dr.cohort_thresholds(_grid()).iter_rows(named=True)
+        }
+        capacity = {
+            (row["technology"], row["bucket"]): row["capacity_mw"]
+            for row in _projects()
+            .unique(subset=["ref_id"])
+            .group_by(["technology", "bucket"])
+            .agg(pl.col("capacity_mw").sum())
+            .iter_rows(named=True)
+        }
+        overall = _aggregates().filter(pl.col("level") == "overall")
+        for row in overall.iter_rows(named=True):
+            rate, lower, upper = row["debt_rate"], row["from_bps"], row["to_bps"]
+            expected_mw = 0.0
+            ambiguous = False
+            for key, cohort in thresholds.items():
+                if cohort["threshold_status"] != "interior":
+                    continue
+                theta = cohort["threshold_debt_rate"]
+                lo_edge, hi_edge = rate - upper / 10_000.0, rate - lower / 10_000.0
+                if min(abs(theta - lo_edge), abs(theta - hi_edge)) < 0.0005:
+                    ambiguous = True  # within interpolation error of an increment boundary
+                if lo_edge <= theta < hi_edge:
+                    expected_mw += capacity[key]
+            if ambiguous:
+                continue
+            with self.subTest(rate=rate, increment=row["increment"]):
+                self.assertAlmostEqual(row["gw_enabled"], expected_mw / 1000.0, places=3)
 
 
 class CohortSummaryTest(unittest.TestCase):
     def test_each_cohort_has_one_row_per_debt_rate_and_the_expected_dose_status(self) -> None:
         summary = _summary()
         self.assertEqual(summary.height, len(_cohorts()) * _grid()["debt_rate"].n_unique())
-        at_nine = summary.filter(
-            (pl.col("technology") == "Offshore wind")
-            & (pl.col("bucket") == "consented")
-            & (pl.col("debt_rate") == 0.09)
-        ).row(0, named=True)
-        self.assertAlmostEqual(at_nine["required_delta_bps"], 106.4, delta=1.0)
-        self.assertEqual(at_nine["maximum_offered_dose_status"], "restored_at_200bps")
-        self.assertAlmostEqual(at_nine["smallest_clearing_offered_dose_bps"], 200.0)
-
-        at_eleven = summary.filter(
-            (pl.col("technology") == "Offshore wind")
-            & (pl.col("bucket") == "consented")
-            & (pl.col("debt_rate") == 0.11)
-        ).row(0, named=True)
-        self.assertEqual(at_eleven["maximum_offered_dose_status"], "not_restored_at_250bps")
-        self.assertIsNone(at_eleven["smallest_clearing_offered_dose_bps"])
+        for row in summary.iter_rows(named=True):
+            with self.subTest(technology=row["technology"], bucket=row["bucket"], rate=row["debt_rate"]):
+                if row["clears_at_0_bps"]:
+                    expected = "clears_without_policy"
+                elif row["clears_at_100_bps"]:
+                    expected = "restored_at_100bps"
+                elif row["clears_at_200_bps"]:
+                    expected = "restored_at_200bps"
+                elif row["clears_at_250_bps"]:
+                    expected = "restored_at_250bps"
+                else:
+                    expected = "not_restored_at_250bps"
+                self.assertEqual(row["maximum_offered_dose_status"], expected)
+                if expected == "not_restored_at_250bps":
+                    self.assertIsNone(row["smallest_clearing_offered_dose_bps"])
+                    self.assertGreater(row["required_delta_bps"], 250.0)
 
     def test_the_cohort_capacity_matches_the_de_duplicated_projects(self) -> None:
         summary = _summary().filter(pl.col("debt_rate") == 0.07)

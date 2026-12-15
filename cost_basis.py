@@ -407,3 +407,66 @@ def apply_cost_basis(
         duration_hours=duration,
         notes=tuple(notes),
     )
+
+
+# --------------------------------------------------------------------------------------------------
+# Operational insurance (audit 2026-12-09, finding D-M3)
+# --------------------------------------------------------------------------------------------------
+
+#: The PyPSA-GB configuration that transcribes the campaign's sourced insurance assumption, relative to a
+#: checkout root. Its ``generator_costs.insurance`` block cites CEPA and GHD for DESNZ, *Electricity
+#: Generation Cost Study* (2025; published as "Unabated gas: electricity generation cost study"; bib key
+#: cepaghd2025unabatedgas), Table 3.5 (insurance 0.4% of capex a year, medium, 2024 prices, the basis DESNZ uses across
+#: technologies) and, for offshore wind, BVG Associates, *Guide to an Offshore Wind Farm* (1 GW, FID 2027),
+#: insurance GBP 11,220/MW/yr. Reading it keeps one provenance chain instead of retyping the figures.
+INSURANCE_CONFIG_RELATIVE_PATH = Path("config") / "defaults" / "base" / "public_ownership.yaml"
+
+
+@dataclass(frozen=True)
+class InsuranceBasis:
+    """The insurance premium applied to one technology row, with where it came from."""
+
+    technology: str
+    gbp_per_kw_year: float
+    basis: str
+    source_file: str
+
+
+def insurance_for(technology: str, capex_per_kw: float, path: Optional[Path] = None) -> InsuranceBasis:
+    """Annual operational insurance in GBP/kW/year (2024 prices) for an audited table row.
+
+    DESNZ carries insurance as an LCOE input separate from fixed O&M (Electricity Generation Costs 2025,
+    Section 1), so ``technology_costs.csv`` has none and an engine priced only on that table understates
+    the required tariff by roughly 3-4% (audit finding D-M3).
+
+    Args:
+        technology: the audited table row, e.g. ``Offshore wind``.
+        capex_per_kw: the row's total capex per kW, for the share-of-capex basis.
+        path: the PyPSA-GB ``public_ownership.yaml``; resolved against the known checkouts when omitted.
+
+    Raises:
+        CostBasisError: if the configuration is missing or carries no insurance block, or the technology is
+            listed as excluded (its cost source does not separate insurance from fixed O&M).
+    """
+    import yaml
+
+    config_path = Path(path) if path is not None else find_in_checkouts(INSURANCE_CONFIG_RELATIVE_PATH)
+    with config_path.open(encoding="utf-8") as handle:
+        config = yaml.safe_load(handle) or {}
+    block = ((config.get("generator_costs") or {}).get("insurance")) or {}
+    if not block or not block.get("enabled", False):
+        raise CostBasisError(f"{config_path} carries no enabled generator_costs.insurance block")
+    if technology in (block.get("excluded_technologies") or []):
+        raise CostBasisError(
+            f"{technology!r} is excluded from the insurance block: its cost source does not separate "
+            "insurance from fixed O&M"
+        )
+    explicit = (block.get("gbp_per_kw_year_by_technology") or {}).get(technology)
+    if explicit is not None:
+        return InsuranceBasis(technology, float(explicit), "technology-specific GBP/kW/yr", str(config_path))
+    share = block.get("share_of_capex_per_year")
+    if share is None:
+        raise CostBasisError(f"{config_path} insurance block has no share_of_capex_per_year")
+    return InsuranceBasis(
+        technology, float(share) * float(capex_per_kw), f"{float(share):.2%} of capex a year", str(config_path)
+    )

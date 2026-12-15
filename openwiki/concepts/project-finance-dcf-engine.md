@@ -3,10 +3,61 @@ type: Concept
 title: Renewable Project Finance DCF Engine
 description: Core mathematical architecture of the period-by-period project finance DCF engine, DSCR debt sculpting, and breakeven tariff root solver.
 tags: [dcf, project-finance, lcoe, dscr, debt-sculpting, root-solver, polars]
-timestamp: 2026-12-06T19:55:00Z
+timestamp: 2026-12-09T23:59:00Z
 ---
 
 # Project Finance DCF Engine Architecture
+
+## Correction (2026-12-09): Price Basis, Post-Term Closure, Debt Sizing and Tax
+
+The engine described below was corrected after the full-project audit of 2026-12-09 (green-rates
+`openwiki/reviews/project-audit-2026-12-09.md`, findings D-C1, D-C2, D-M3, D-M4, D-M7). Every change is a new
+`RenewableProjectAssumptions` field whose **default is the corrected behaviour**; `schema.LEGACY_ENGINE_SETTINGS`
+restores the old behaviour for reproduction.
+
+| Field | Default | Meaning |
+| :--- | :--- | :--- |
+| `price_basis` | `"indexed"` | Tariff, fixed O&M, use of system, insurance and merchant price grow at `cpi_inflation` (CfD strikes are CPI-indexed); rates are nominal. `"flat"` is the legacy basis. |
+| `cpi_inflation` | `0.02` | The 2% CPI target (Bank of England Act 1998 s.12, annual MPC remit). |
+| `post_term_operation` | `"close_when_unprofitable"` | After `revenue_horizon_years` the plant closes when the merchant margin is negative, or at the term end where that gives a higher post-tax equity NPV. `"run_at_loss"` is legacy. |
+| `cfads_basis` | `"post_tax"` | Debt is sculpted on EBITDA less tax (fixed-point iteration). `"pre_tax"` is legacy. |
+| `resculpt_capped_debt` | `True` | When `max_debt_pct` binds, the debt-service profile is rescaled so the capped debt amortises over the full tenor. |
+| `tax_loss_relief` | `True` | Losses carried forward (CTA 2010 ss.45, 45A); balancing allowance at cessation (CAA 2001); terminal loss carried back three years (CTA 2010 s.39). `False` floors tax at zero (legacy). |
+| `tax_depreciation`, `capital_allowance_rate` | `"straight_line"`, `0.06` | Reducing-balance allowances at 6% (special rate, CAA 2001 s.104D) or 14% (main rate from 1 April 2026, s.56(1) as substituted by Finance Act 2026 s.28; 18% before) are options. |
+| `insurance_per_kw_year` | `0.0` | Indexed fixed cost; `cost_basis.insurance_for` reads the DESNZ-basis value from PyPSA-GB `public_ownership.yaml`. |
+| `green_discount_years` | `None` | δ applies for this many years, then the commercial rate (facility tenor). |
+| `green_discount_pass_through` | `1.0` | Share of δ the lender passes to the project. |
+| `cost_of_equity_rate_beta`, `cost_of_equity_reference_debt_rate` | `0.0`, `None` | `effective_cost_of_equity = ke + beta x (kd - reference)`. |
+| `solve_on` | `"equity_npv"` | Breakeven tariff solved by bracketing post-tax equity NPV at the hurdle (`brentq`); `"equity_irr"` is the legacy IRR root. |
+
+The realised minimum DSCR is now taken only over periods with debt service (it was `-inf` when the tenor
+outran the revenue horizon). `model.fisher_real_rate` and `model.equity_npv` are exported. Regression references
+are hand-computed (capital recovery factors, annuities, the Fisher identity) in `tests/test_engine_basis.py`.
+The sections below describe the pre-correction formulation and are kept as the record of it.
+
+## Merchant Price Cases (2026-12-13)
+
+`merchant_price_per_mwh` (constant real price at t = 0, CPI-indexed under `price_basis="indexed"`) is now
+set by the screens from `merchant_prices.py` rather than left at 0. `merchant_prices.resolve(value, *,
+technology, model_year, term_years, life_years)` returns a number unchanged and resolves a case name:
+
+| Case | Source | Offshore / onshore / solar, 20-year term, model year 2030 (£/MWh, 2024 prices) |
+| :--- | :--- | :--- |
+| `eep_reference` (central, `CENTRAL_CASE`) | DESNZ *Energy and emissions projections: 2024 to 2050* (3 Feb 2026), Annex M wholesale baseload, Reference | 100.43 / 100.43 / 90.66 |
+| `eep_low` | Annex M, FFP_Low | 89.21 / 89.21 / 80.54 |
+| `eep_high` | Annex M, FFP_High | 97.88 / 97.88 / 88.37 |
+| `zero` | none (the bound; all results before 2026-12-13) | 0 / 0 / 0 |
+
+The price is the mean of the Annex M baseload series over the post-contract window (`model_year + term` to
+`model_year + life`, held at the 2050 value after 2050). It is multiplied by the 2025 output-weighted LCCC
+IMRP capture ratio: wind 73.8211 / 80.6560 = 0.915 (Elexon FUELHH), solar 66.6455 / 80.6560 = 0.826
+(Sheffield Solar PV_Live). Economic lives come from the audited cost table (offshore 30, onshore 25, solar
+38 years). The basis follows DESNZ's ASP method, which counts wholesale revenue "after the end of the CfD"
+(AR7 ASP methodology note, July 2025, p. 8). `pipeline_screen.py`, `delta_requirements.py` and
+`contracted_cohorts.py` take `--merchant-case`. Their defaults are central, and every output carries the
+resolved price (`merchant_price_gbp_per_mwh`). Caveats: the 2025 capture ratio is held constant, which
+probably overstates late-life capture. Annex M uses the GDP deflator, the engine CPI. The specification
+band's legacy row is always priced at zero. Tests: `tests/test_merchant_prices.py`.
 
 ## Overview
 

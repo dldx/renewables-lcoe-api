@@ -1,0 +1,23 @@
+cfd_round,technology,bucket,projects,capacity_mw,contracted_capacity_mw,contract_terms,strike_assignment,strike_weighted_2024,strike_min_2024,strike_max_2024,required_tariff_weighted,headroom_gbp_per_mwh,headroom_pct,clearing_mw,clearing_share_pct,debt_rate,bank_rate,green_discount_bps
+AR3,Offshore wind,committed,3,5000.0,5000.0,15,round_average,56.68,55.25,57.98,104.07,-47.39,-83.61,0.0,0.0,0.07,0.045,0.0
+AR3,Onshore wind,consented,2,36.7,36.7,15,round_average,55.74,55.25,57.98,60.03,-4.29,-7.7,0.0,0.0,0.07,0.045,0.0
+AR4,Onshore wind,committed,4,455.0,450.6,15,exact,59.18,59.18,59.18,60.03,-0.85,-1.44,0.0,0.0,0.07,0.045,0.0
+AR4,Onshore wind,consented,1,48.0,50.0,20,exact,72.24,72.24,72.24,54.82,17.42,24.11,48.0,100.0,0.07,0.045,0.0
+AR4,Solar PV,committed,10,418.9,418.9,15,exact|round_average,64.76,64.08,69.77,64.99,-0.22,-0.43,49.9,11.9,0.07,0.045,0.0
+AR4,Solar PV,consented,17,660.1,611.0,15,round_average,64.08,64.08,64.08,64.99,-0.9,-1.41,0.0,0.0,0.07,0.045,0.0
+AR5,Onshore wind,committed,5,416.4,425.8,15,exact,72.86,72.86,72.86,60.03,12.83,17.61,416.4,100.0,0.07,0.045,0.0
+AR5,Onshore wind,consented,10,613.3,536.9,15,exact,72.86,72.86,72.86,60.03,12.83,17.61,613.3,100.0,0.07,0.045,0.0
+AR5,Solar PV,committed,13,597.0,541.6,15,exact,65.49,65.49,65.49,64.99,0.5,0.77,597.0,100.0,0.07,0.045,0.0
+AR5,Solar PV,consented,29,1177.3,1063.6,15,exact,65.49,65.49,65.49,64.99,0.5,0.77,1177.3,100.0,0.07,0.045,0.0
+AR6,Offshore wind,committed,3,5435.0,5515.6,15,blended_contracts,58.27,55.12,59.92,104.07,-45.79,-78.8,0.0,0.0,0.07,0.045,0.0
+AR6,Offshore wind,consented,1,900.0,900.0,15,exact,82.03,82.03,82.03,104.07,-22.03,-26.86,0.0,0.0,0.07,0.045,0.0
+AR6,Onshore wind,committed,5,262.8,263.5,15|15|20,blended_contracts|exact,70.99,70.93,71.15,59.78,11.2,15.79,262.8,100.0,0.07,0.045,0.0
+AR6,Onshore wind,consented,14,717.4,713.5,15,blended_contracts|exact,71.04,70.93,71.89,60.03,11.0,15.49,717.4,100.0,0.07,0.045,0.0
+AR6,Solar PV,committed,13,462.3,405.3,15,exact,69.77,69.77,69.77,64.99,4.78,6.85,462.3,100.0,0.07,0.045,0.0
+AR6,Solar PV,consented,66,2986.6,2604.0,15,exact,69.77,69.77,69.77,64.99,4.78,6.85,2986.6,100.0,0.07,0.045,0.0
+AR6 & AR7a,Solar PV,consented,1,50.0,37.5,15,exact,69.77,69.77,69.77,64.99,4.78,6.85,50.0,100.0,0.07,0.045,0.0
+AR7,Offshore wind,consented,6,10635.0,7915.0,20,exact,90.54,89.49,91.2,94.18,-3.64,-4.03,0.0,0.0,0.07,0.045,0.0
+AR7a,Onshore wind,committed,3,446.0,437.0,20,exact,72.24,72.24,72.24,54.82,17.42,24.11,446.0,100.0,0.07,0.045,0.0
+AR7a,Onshore wind,consented,19,722.3,701.9,20,exact,72.24,72.24,72.24,54.82,17.42,24.11,722.3,100.0,0.07,0.045,0.0
+AR7a,Solar PV,committed,13,460.5,442.6,20,exact,65.23,65.23,65.23,58.83,6.4,9.82,460.5,100.0,0.07,0.045,0.0
+AR7a,Solar PV,consented,131,4782.6,4662.4,20,exact,65.23,65.23,65.23,58.83,6.4,9.82,4782.6,100.0,0.07,0.045,0.0

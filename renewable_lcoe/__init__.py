@@ -9,8 +9,11 @@ from model import (
     calculate_cashflow_for_renewable_project,
     calculate_lcoe,
     calculate_rate_sensitivity,
+    equity_npv,
+    fisher_real_rate,
 )
 from schema import (
+    LEGACY_ENGINE_SETTINGS,
     BESS2HourAssumptions,
     BESS4HourAssumptions,
     BESSAssumptions,
@@ -25,6 +28,7 @@ from schema import (
 )
 
 __all__ = [
+    "LEGACY_ENGINE_SETTINGS",
     "BESS2HourAssumptions",
     "BESS4HourAssumptions",
     "BESSAssumptions",
@@ -39,4 +43,6 @@ __all__ = [
     "calculate_cashflow_for_renewable_project",
     "calculate_lcoe",
     "calculate_rate_sensitivity",
+    "equity_npv",
+    "fisher_real_rate",
 ]

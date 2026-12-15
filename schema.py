@@ -2,6 +2,21 @@ from typing import Annotated, Literal, Optional
 from pydantic import BaseModel, Field, computed_field, model_validator
 
 
+#: Engine settings that reproduce every result published before the 2026-12-09 audit exactly: a flat real
+#: tariff and flat real costs discounted at nominal rates (D-C1), O&M paid to end of life after the contract
+#: term (D-C2), pre-tax CFADS and early repayment of capped debt (D-M7), forfeited tax losses, and the solve
+#: on equity IRR. Use ``assumptions.model_copy(update=LEGACY_ENGINE_SETTINGS)`` to reproduce an old figure;
+#: never use it for a new one.
+LEGACY_ENGINE_SETTINGS: dict = {
+    "price_basis": "flat",
+    "post_term_operation": "run_at_loss",
+    "cfads_basis": "pre_tax",
+    "resculpt_capped_debt": False,
+    "tax_loss_relief": False,
+    "solve_on": "equity_irr",
+}
+
+
 class RenewableProjectAssumptions(BaseModel):
     """Base project-finance assumptions for utility-scale clean power assets."""
 
@@ -85,12 +100,218 @@ class RenewableProjectAssumptions(BaseModel):
             ge=0,
             title="Merchant Price after the Term (/MWh)",
             description=(
-                "Revenue per MWh after the revenue horizon, in real terms. Zero means the merchant tail "
-                "is assumed worthless, which is the conservative upper bound on the required tariff; a "
-                "positive value lowers it."
+                "Revenue per MWh after the revenue horizon, in the same t=0 real prices as the tariff (it is "
+                "CPI-indexed like the tariff when price_basis='indexed'). Zero means the merchant tail is "
+                "assumed worthless. With post_term_operation='close_when_unprofitable' (the default) a "
+                "worthless tail closes the plant at the end of the term; it no longer forces a loss."
             ),
         ),
     ] = 0.0
+
+    # ----------------------------------------------------------------------------------------------
+    # Price basis, post-term operation, debt sizing and tax treatment (audit 2026-12-09, D-C1/D-C2/
+    # D-M7). The defaults are the corrected behaviour; LEGACY_ENGINE_SETTINGS (top of module) reproduces every
+    # result published before 2026-12-09 exactly.
+    # ----------------------------------------------------------------------------------------------
+
+    price_basis: Annotated[
+        Literal["indexed", "flat"],
+        Field(
+            title="Price Basis",
+            description=(
+                "'indexed' (default): a fully nominal model. The tariff, merchant price, O&M, use of system, "
+                "insurance and charging cost are stated in t=0 real prices and indexed at cpi_inflation, as "
+                "CfD strike prices are; debt and equity rates are nominal; tax is computed on nominal "
+                "profits with historic-cost allowances. The solved tariff is therefore a CPI-indexed strike "
+                "in t=0 prices, comparable with a CfD strike or administrative strike price. 'flat' is the "
+                "legacy basis: a flat real tariff and flat real costs discounted at nominal rates, which "
+                "overstates the required strike (audit finding D-C1). Kept only to reproduce old results."
+            ),
+        ),
+    ] = "indexed"
+
+    cpi_inflation: Annotated[
+        float,
+        Field(
+            ge=-0.05,
+            le=0.20,
+            title="CPI Inflation (%)",
+            description=(
+                "Annual CPI inflation used to index revenue and operating costs when price_basis='indexed'. "
+                "The default 2.0% is the Bank of England's CPI inflation target, set by HM Treasury under "
+                "Bank of England Act 1998 s.12 and restated in the annual Remit for the Monetary Policy "
+                "Committee. CfD strike prices are indexed annually to CPI (LCCC CfD register, CPI indexation "
+                "series; bib key lccc2026cfdregister), so a nominal model must index the tariff the same way."
+            ),
+        ),
+    ] = 0.02
+
+    post_term_operation: Annotated[
+        Literal["close_when_unprofitable", "run_at_loss"],
+        Field(
+            title="Post-Term Operation",
+            description=(
+                "What happens after the revenue horizon. 'close_when_unprofitable' (default): the plant "
+                "closes permanently from the first post-term year in which merchant revenue does not cover "
+                "operating cost, so the post-term cash flow is max(0, merchant margin) (margins only fall "
+                "over time, through degradation). 'run_at_loss' is the legacy behaviour, which pays O&M and "
+                "use of system to the end of the economic life with no revenue (audit finding D-C2)."
+            ),
+        ),
+    ] = "close_when_unprofitable"
+
+    cfads_basis: Annotated[
+        Literal["post_tax", "pre_tax"],
+        Field(
+            title="CFADS Basis",
+            description=(
+                "Cash flow available for debt service used to sculpt debt. 'post_tax' (default) is EBITDA "
+                "less corporation tax, solved by fixed-point iteration because tax depends on interest; "
+                "this is the project-finance convention, under which the DSCR covenant is met after tax. "
+                "'pre_tax' is the legacy EBITDA basis, under which the post-tax DSCR falls to about 1.10 "
+                "(audit finding D-M7)."
+            ),
+        ),
+    ] = "post_tax"
+
+    resculpt_capped_debt: Annotated[
+        bool,
+        Field(
+            title="Re-sculpt Debt at the Gearing Cap",
+            description=(
+                "When the gearing cap binds, scale the sculpted debt-service profile so the capped debt "
+                "amortises across the full loan tenor (the DSCR then exceeds its target). False is the "
+                "legacy behaviour, which kept debt service at CFADS/DSCR and repaid capped debt years early "
+                "(audit finding D-M7)."
+            ),
+        ),
+    ] = True
+
+    tax_loss_relief: Annotated[
+        bool,
+        Field(
+            title="Tax Loss Relief",
+            description=(
+                "True (default): trading losses are carried forward against later profits (Corporation Tax "
+                "Act 2010 ss.45-45A; the s.269ZB 50% restriction above the GBP 5m deductions allowance is not "
+                "modelled); when the plant closes, the unrelieved tax written-down value is deducted as a "
+                "balancing allowance in the final period (Capital Allowances Act 2001 ss.55 and 65) and the "
+                "terminal loss is carried back three years (Corporation Tax Act 2010 s.39). False is the "
+                "legacy treatment: losses are forfeited and allowances run to the end of the economic life."
+            ),
+        ),
+    ] = True
+
+    tax_depreciation: Annotated[
+        Literal["straight_line", "reducing_balance"],
+        Field(
+            title="Tax Depreciation",
+            description=(
+                "'straight_line' (default, unchanged): capital cost written off evenly over the economic "
+                "life, an approximation. 'reducing_balance': UK writing-down allowances at "
+                "capital_allowance_rate on the pool balance (audit finding D-M3)."
+            ),
+        ),
+    ] = "straight_line"
+
+    capital_allowance_rate: Annotated[
+        float,
+        Field(
+            ge=0,
+            le=1,
+            title="Writing-Down Allowance Rate",
+            description=(
+                "Reducing-balance allowance rate used when tax_depreciation='reducing_balance'. Default 6%: "
+                "the special-rate pool (Capital Allowances Act 2001 s.104D), which applies to long-life assets "
+                "with an expected economic life of 25 years or more (s.91 and s.104A) and so to the 25-38-year "
+                "wind and solar rows of the audited cost table. The main-pool rate is 14% from 1 April 2026 (s.56(1) as substituted by Finance Act 2026 s.28; 18% before)."
+            ),
+        ),
+    ] = 0.06
+
+    insurance_per_kw_year: Annotated[
+        float,
+        Field(
+            ge=0,
+            title="Insurance (/kW/year)",
+            description=(
+                "Annual operational insurance premium in t=0 real prices. DESNZ carries insurance as an "
+                "LCOE input separate from fixed O&M (Electricity Generation Costs 2025, Section 1), so the "
+                "audited technology_costs.csv omits it. Defaults to zero; a caller must supply a sourced "
+                "figure (audit finding D-M3)."
+            ),
+        ),
+    ] = 0.0
+
+    green_discount_years: Annotated[
+        Optional[int],
+        Field(
+            ge=1,
+            le=50,
+            title="Green Facility Tenor (years)",
+            description=(
+                "Years for which the green discount applies to the debt rate. None (default) applies it for "
+                "the whole loan tenor, the campaign's modelling assumption. The Bank of England's Term "
+                "Funding Schemes (TFS, 2016; TFSME, 2020) lent at terms of about four years, so a value of 4 "
+                "models a facility of that design (audit 2026-12-09, finding D-M4)."
+            ),
+        ),
+    ] = None
+
+    green_discount_pass_through: Annotated[
+        float,
+        Field(
+            ge=0,
+            le=1,
+            title="Green Discount Pass-Through",
+            description=(
+                "Share of the green discount that lenders pass through to the project's debt rate. 1.0 "
+                "(default) is full pass-through; a lower value models lenders retaining part of the "
+                "subsidy (audit finding D-M4)."
+            ),
+        ),
+    ] = 1.0
+
+    cost_of_equity_rate_beta: Annotated[
+        float,
+        Field(
+            ge=0,
+            le=2,
+            title="Cost of Equity Sensitivity to the Debt Rate",
+            description=(
+                "Change in the cost of equity per unit change in the commercial cost of debt, measured from "
+                "cost_of_equity_reference_debt_rate. 0.0 (default) holds equity fixed, the legacy behaviour; "
+                "1.0 moves the hurdle one-for-one with market rates (audit finding D-M4). The green discount "
+                "does not move the cost of equity."
+            ),
+        ),
+    ] = 0.0
+
+    cost_of_equity_reference_debt_rate: Annotated[
+        Optional[float],
+        Field(
+            ge=0,
+            le=0.5,
+            title="Reference Debt Rate for the Cost of Equity",
+            description=(
+                "The commercial cost of debt at which cost_of_equity is calibrated. Required when "
+                "cost_of_equity_rate_beta is non-zero."
+            ),
+        ),
+    ] = None
+
+    solve_on: Annotated[
+        Literal["equity_npv", "equity_irr"],
+        Field(
+            title="Breakeven Solve",
+            description=(
+                "'equity_npv' (default): the breakeven tariff sets the post-tax equity NPV at the cost of "
+                "equity to zero, solved by bracketing. Equity NPV is monotone in the tariff, so the root is "
+                "unique even where the equity cash flows change sign more than once. 'equity_irr' is the "
+                "legacy solve on IRR = cost of equity, which can meet multiple IRRs (audit finding D-C2)."
+            ),
+        ),
+    ] = "equity_npv"
 
     debt_pct_of_capital_cost: Annotated[
         Optional[float],
@@ -233,17 +454,37 @@ class RenewableProjectAssumptions(BaseModel):
             ge=0.10,
             le=0.95,
             title="Maximum Debt Gearing Cap",
-            description="Maximum permissible senior debt gearing (e.g. 0.80-0.85 for UK project finance)",
+            description=(
+                "Maximum senior debt gearing. The 0.80 default is a declared assumption, not a sourced market "
+                "statistic (audit 2026-12-09, D-M7): the threshold results are sensitive to it (a 0.75 cap "
+                "moves the offshore threshold by roughly a percentage point) and should be reported with it."
+            ),
         ),
     ] = 0.80
 
     @computed_field
     @property
     def effective_cost_of_debt(self) -> float:
-        """Net cost of debt after subtracting any central bank green funding discount."""
+        """Net cost of debt while the green facility runs: the commercial rate less the passed-through discount.
+
+        With ``green_discount_years`` set, the engine charges this rate only for the facility tenor and the
+        commercial rate afterwards; this field reports the discounted rate.
+        """
         base_rate = self.cost_of_debt if self.cost_of_debt is not None else 0.05
-        discount_decimal = self.green_discount_bps / 10000.0
+        discount_decimal = self.green_discount_bps / 10000.0 * self.green_discount_pass_through
         return max(0.0001, base_rate - discount_decimal)
+
+    @computed_field
+    @property
+    def effective_cost_of_equity(self) -> float:
+        """Cost of equity after any link to the commercial debt rate (``cost_of_equity_rate_beta``)."""
+        base = self.cost_of_equity if self.cost_of_equity is not None else 0.10
+        if self.cost_of_equity_rate_beta == 0.0:
+            return base
+        if self.cost_of_equity_reference_debt_rate is None:
+            raise ValueError("cost_of_equity_reference_debt_rate is required when cost_of_equity_rate_beta != 0")
+        commercial = self.cost_of_debt if self.cost_of_debt is not None else 0.05
+        return max(0.0001, base + self.cost_of_equity_rate_beta * (commercial - self.cost_of_equity_reference_debt_rate))
 
     @computed_field
     @property
@@ -258,7 +499,7 @@ class RenewableProjectAssumptions(BaseModel):
         if self.debt_pct_of_capital_cost is not None and self.equity_pct_of_capital_cost is not None:
             return (
                 self.debt_pct_of_capital_cost * self.effective_cost_of_debt * (1 - self.tax_rate)
-                + self.equity_pct_of_capital_cost * (self.cost_of_equity or 0.10)
+                + self.equity_pct_of_capital_cost * self.effective_cost_of_equity
             )
         return None
 
@@ -269,7 +510,7 @@ class RenewableProjectAssumptions(BaseModel):
         if self.debt_pct_of_capital_cost is not None and self.equity_pct_of_capital_cost is not None:
             return (
                 self.debt_pct_of_capital_cost * self.effective_cost_of_debt
-                + self.equity_pct_of_capital_cost * (self.cost_of_equity or 0.10)
+                + self.equity_pct_of_capital_cost * self.effective_cost_of_equity
             )
         return None
 

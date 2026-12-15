@@ -3,19 +3,21 @@ Offshore wind,committed,round_average,3,5.0,5.0
 Offshore wind,committed,blended_contracts,3,5.435,5.516
 Offshore wind,committed,terminated_contract,1,1.4,0.0
 Offshore wind,consented,exact,7,11.535,8.815
-Offshore wind,consented,terminated_contract,2,2.432,0.0
-Offshore wind,consented,unpriced_segment,3,0.76,0.0
+Offshore wind,consented,terminated_contract,1,2.4,0.0
 Onshore wind,committed,exact,16,1.508,1.501
-Onshore wind,committed,round_average,1,0.045,0.03
 Onshore wind,committed,blended_contracts,1,0.073,0.076
 Onshore wind,committed,terminated_contract,1,0.078,0.0
+Onshore wind,committed,live_contract,1,0.045,0.0
 Onshore wind,consented,exact,43,2.021,1.922
 Onshore wind,consented,round_average,2,0.037,0.037
 Onshore wind,consented,blended_contracts,1,0.08,0.08
 Onshore wind,consented,terminated_contract,7,0.534,0.0
-Solar PV,committed,exact,40,1.538,1.404
-Solar PV,committed,round_average,11,0.419,0.416
-Solar PV,committed,blended_contracts,1,0.05,0.09
+Solar PV,committed,exact,40,1.57,1.439
+Solar PV,committed,round_average,9,0.369,0.369
+Solar PV,committed,live_contract,3,0.068,0.0
 Solar PV,consented,exact,227,8.996,8.367
-Solar PV,consented,round_average,20,0.775,0.707
+Solar PV,consented,round_average,17,0.66,0.611
 Solar PV,consented,terminated_contract,13,0.45,0.0
+Solar PV,consented,live_contract,3,0.115,0.0
+Floating offshore wind (registered as Wind Offshore),consented,terminated_contract,1,0.032,0.0
+Floating offshore wind (registered as Wind Offshore),consented,unpriced_segment,3,0.76,0.0

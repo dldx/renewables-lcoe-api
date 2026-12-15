@@ -37,6 +37,12 @@ def _grid() -> pl.DataFrame:
     return ps.screen(_cohorts())
 
 
+@lru_cache(maxsize=1)
+def _grid_zero() -> pl.DataFrame:
+    """The screen with no merchant revenue: the basis of every result published before 2026-12-13."""
+    return ps.screen(_cohorts(), merchant_price_per_mwh="zero")
+
+
 def _project(**overrides) -> ps.RepdProject:
     defaults = dict(
         ref_id=1,
@@ -114,10 +120,12 @@ class ScreenTest(unittest.TestCase):
                 self.assertEqual(
                     row["clears"], row["required_tariff_gbp_per_mwh"] <= row["hurdle_gbp_per_mwh"]
                 )
-                self.assertEqual(
-                    row["headroom_pct"] >= 0,
-                    row["required_tariff_gbp_per_mwh"] <= row["hurdle_gbp_per_mwh"],
-                )
+                # headroom_pct is rounded to 0.1%, so its sign is only informative away from a tie.
+                if abs(row["headroom_pct"]) >= 0.1:
+                    self.assertEqual(
+                        row["headroom_pct"] >= 0,
+                        row["required_tariff_gbp_per_mwh"] <= row["hurdle_gbp_per_mwh"],
+                    )
 
     def test_the_hurdle_is_the_published_ar8_cap_in_2024_prices(self) -> None:
         frame = _grid()
@@ -203,7 +211,7 @@ class CrossingTest(unittest.TestCase):
 class ThresholdTableTest(unittest.TestCase):
     def test_the_threshold_shift_equals_the_discount_in_debt_rate_space(self) -> None:
         """At the same effective debt rate the tariff is identical, so the threshold must shift by δ."""
-        table = ps.threshold_table(_grid())
+        table = ps.threshold_table(_grid_zero())
         offshore = table.filter((pl.col("technology") == "Offshore wind") & (pl.col("bucket") == "consented"))
         row = offshore.row(0, named=True)
         self.assertTrue(row["threshold_shift_bps"] is not None)
@@ -215,7 +223,8 @@ class ThresholdTableTest(unittest.TestCase):
         )
 
     def test_the_offshore_cohort_is_inside_the_grid_and_onshore_is_not(self) -> None:
-        table = ps.threshold_table(_grid())
+        """With no merchant tail (the conservative bound)."""
+        table = ps.threshold_table(_grid_zero())
         offshore = table.filter((pl.col("technology") == "Offshore wind") & (pl.col("bucket") == "consented"))
         onshore = table.filter((pl.col("technology") == "Onshore wind") & (pl.col("bucket") == "consented"))
         self.assertNotIn("above", offshore["threshold_no_discount_label"][0])
@@ -232,11 +241,15 @@ class ThresholdTableTest(unittest.TestCase):
 
 class BacktestTest(unittest.TestCase):
     def test_ar5_offshore_fails_the_cap_and_on_shore_does_not(self) -> None:
-        frame = ps.ar5_backtest()
-        offshore = frame.filter(pl.col("technology") == "Offshore wind").row(0, named=True)
+        zero = ps.ar5_backtest(merchant_price_per_mwh="zero")
+        offshore = zero.filter(pl.col("technology") == "Offshore wind").row(0, named=True)
         self.assertFalse(offshore["clears_ar5_cap"])
         self.assertGreater(offshore["required_over_cap_pct"], 50.0)
         self.assertAlmostEqual(offshore["ar5_cap_gbp_per_mwh_2024"], 61.31, places=2)
+        # The central merchant tail narrows the AR5 offshore miss but does not close it.
+        central = ps.ar5_backtest().filter(pl.col("technology") == "Offshore wind").row(0, named=True)
+        self.assertFalse(central["clears_ar5_cap"])
+        self.assertLess(central["required_over_cap_pct"], offshore["required_over_cap_pct"])
 
     def test_the_backtest_uses_the_ar5_financing_and_term(self) -> None:
         frame = ps.ar5_backtest(bank_rate=0.0525, credit_spread=0.025)
@@ -245,7 +258,8 @@ class BacktestTest(unittest.TestCase):
         self.assertEqual(row["contract_term_years"], 15)
 
     def test_the_load_factor_sensitivity_brackets_the_ar7_clearing_price(self) -> None:
-        frame = ps.load_factor_sensitivity()
+        """With no merchant tail (the conservative bound)."""
+        frame = ps.load_factor_sensitivity(merchant_price_per_mwh="zero")
         by_factor = {row["load_factor"]: row["required_tariff_gbp_per_mwh"] for row in frame.iter_rows(named=True)}
         self.assertGreater(by_factor[0.48], by_factor[0.65])
         self.assertGreater(by_factor[0.48], ps.AR7_CLEARING_2024)
@@ -274,7 +288,10 @@ class ScopeTest(unittest.TestCase):
             row["merchant_price_gbp_per_mwh"]: row["required_tariff_gbp_per_mwh"]
             for row in frame.iter_rows(named=True)
         }
-        self.assertGreater(by_price[0.0], by_price[40.0])
+        # With closure available (audit D-C2) a worthless or marginal tail cannot raise the requirement, and
+        # 30 GBP/MWh does not cover offshore O&M, use of system and insurance, so the plant closes at term.
+        self.assertGreaterEqual(by_price[0.0], by_price[40.0])
+        self.assertAlmostEqual(by_price[0.0], by_price[30.0], places=2)
         self.assertGreater(by_price[40.0], by_price[50.0])
 
 

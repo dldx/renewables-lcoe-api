@@ -51,6 +51,17 @@ def _repriced() -> pl.DataFrame:
     return cc.reprice(_assessments(), grid=_grid())
 
 
+@lru_cache(maxsize=1)
+def _grid_zero() -> pl.DataFrame:
+    """No merchant revenue: the basis of every R2.5 result published before 2026-12-13."""
+    return cc.required_tariff_grid(debt_rates=SMALL_RATES, discounts=SMALL_DISCOUNTS, merchant_price_per_mwh="zero")
+
+
+@lru_cache(maxsize=1)
+def _repriced_zero() -> pl.DataFrame:
+    return cc.reprice(_assessments(), grid=_grid_zero())
+
+
 def _write(path: Path, text: str) -> Path:
     path.write_text(text, encoding="utf-8")
     return path
@@ -597,8 +608,8 @@ class RepriceTest(unittest.TestCase):
         at_7 = without.filter(pl.col("debt_rate") == 0.07)["required_tariff_gbp_per_mwh"][0]
         self.assertGreater(float(at_7), float(with_250))
 
-    def test_the_twenty_year_requirement_reproduces_r2(self) -> None:
-        """R2's headline: offshore needs 110.68/MWh at 7.00% debt on a 20-year term."""
+    def test_the_twenty_year_requirement_agrees_with_the_r2_screen(self) -> None:
+        """The grid and R2's pipeline screen price the same cell through the same engine and inputs."""
         grid = _grid()
         value = grid.filter(
             (pl.col("technology") == "Offshore wind")
@@ -606,10 +617,30 @@ class RepriceTest(unittest.TestCase):
             & (pl.col("debt_rate") == 0.07)
             & (pl.col("green_discount_bps") == 0.0)
         )["required_tariff_gbp_per_mwh"][0]
-        self.assertAlmostEqual(float(value), 110.68, delta=0.02)
+        cohort = ps.Cohort(cost_row="Offshore wind", bucket="consented", capacity_mw=1.0, projects=1)
+        screen = ps.screen([cohort], debt_rates=(0.07,), green_discounts_bps=(0.0,))
+        self.assertAlmostEqual(float(value), float(screen["required_tariff_gbp_per_mwh"][0]), delta=0.01)
+
+    def test_the_legacy_engine_reproduces_the_published_r2_5_figures(self) -> None:
+        """Not hand references: the legacy switch must reproduce R2.5 as published before the audit."""
+        from schema import LEGACY_ENGINE_SETTINGS
+
+        def legacy(technology: str, rate: float) -> float:
+            return cc.required_tariff_at(
+                technology, 20, rate, include_insurance=False, engine_overrides=LEGACY_ENGINE_SETTINGS,
+                merchant_price_per_mwh="zero",
+            )
+
+        self.assertAlmostEqual(legacy("Offshore wind", 0.07), 110.68, delta=0.02)
+        self.assertAlmostEqual(legacy("Offshore wind", 0.0), 98.54, delta=0.02)
+        self.assertAlmostEqual(legacy("Solar PV", 0.0), 57.02, delta=0.02)
+        self.assertAlmostEqual(legacy("Solar PV", 0.07), 67.21, delta=0.02)
+        self.assertAlmostEqual(legacy("Solar PV", 0.045), 62.78, delta=0.02)
 
     def test_a_15_year_term_requires_more_revenue_than_a_20_year_term(self) -> None:
-        grid = _grid().filter(
+        """True when the post-contract years earn nothing. Under the central merchant case it reverses:
+        the EEP post-2045 merchant price exceeds the 20-year strike, so a shorter contract needs less."""
+        grid = _grid_zero().filter(
             (pl.col("technology") == "Offshore wind") & (pl.col("debt_rate") == 0.07)
             & (pl.col("green_discount_bps") == 0.0)
         )
@@ -655,14 +686,17 @@ class RepriceTest(unittest.TestCase):
         with self.assertRaises(cc.ContractedCohortError):
             cc.reprice(_assessments(), grid=grid)
 
-    def test_the_offshore_ar7_strike_is_below_the_non_debt_cost_floor(self) -> None:
-        """At a zero commercial debt rate offshore 20-year revenue still exceeds the 91.20 AR7 strike."""
-        floor = cc.non_debt_floor(terms=(20,))
+    def test_the_offshore_ar7_gap_is_a_financing_gap_not_a_non_debt_gap(self) -> None:
+        """Corrected engine (audit 2026-12-09): at a zero commercial debt rate offshore 20-year revenue is
+        below the 91.20 AR7 strike, so the cohort's shortfall at 7.00% is in the cost of money. The legacy
+        engine put the zero-debt floor above the strike (98.54), which the earlier record reported."""
+        floor = cc.non_debt_floor(terms=(20,), merchant_price_per_mwh="zero")
         offshore = floor.filter(pl.col("technology") == "Offshore wind").row(0, named=True)
-        self.assertAlmostEqual(offshore["required_at_zero_debt"], 98.54, delta=0.02)
-        self.assertGreater(offshore["required_at_zero_debt"], 91.20)
+        self.assertLess(offshore["required_at_zero_debt"], 91.20)
+        self.assertGreater(offshore["required_at_reference_debt"], 91.20)
+        self.assertLess(offshore["required_at_zero_debt"], offshore["required_at_two_pct_debt"])
+        self.assertLess(offshore["required_at_two_pct_debt"], offshore["required_at_reference_debt"])
         solar = floor.filter(pl.col("technology") == "Solar PV").row(0, named=True)
-        self.assertAlmostEqual(solar["required_at_zero_debt"], 57.02, delta=0.02)
         self.assertLess(solar["required_at_zero_debt"], 65.24)
 
     def test_the_single_cell_helper_agrees_with_the_grid(self) -> None:
@@ -680,16 +714,28 @@ class RealPopulationTest(unittest.TestCase):
         frame = cc.reconcile_repd_contract_capacity(_extract())
         consented = frame.filter((pl.col("bucket") == "consented") & (pl.col("technology") == "All three"))
         committed = frame.filter((pl.col("bucket") == "committed") & (pl.col("technology") == "All three"))
-        self.assertAlmostEqual(float(consented["capacity_gw"][0]), 27.62, places=2)
+        # R2 published 27.62 GW; the floating schemes (now relabelled and unpriced, audit D-M6) leave it.
+        floating = sum(
+            p.capacity_mw
+            for p in _extract().projects
+            if p.technology_type == ps.FLOATING_LABEL and p.bucket == "consented" and p.is_contracted
+        )
+        self.assertGreater(floating, 0.0)
+        self.assertAlmostEqual(float(consented["capacity_gw"][0]), 27.62 - floating / 1000.0, places=2)
         # R2 prints committed contracted capacity only as per-technology rows (11.84 + 2.01 + 1.70); this
         # publishes their 15.55 GW total, which is what every record built on this module must use.
         self.assertAlmostEqual(float(committed["capacity_gw"][0]), 15.55, places=2)
 
     def test_only_the_three_priceable_technologies_and_two_buckets_are_assessed(self) -> None:
         assessments = _assessments()
-        self.assertEqual({item.cost_row for item in assessments}, set(cc.TECHNOLOGIES))
+        self.assertEqual({item.cost_row for item in assessments}, set(cc.TECHNOLOGIES) | {None})
         self.assertEqual({item.project.technology_type for item in assessments},
-                         {"Wind Offshore", "Wind Onshore", "Solar Photovoltaics"})
+                         {"Wind Offshore", "Wind Onshore", "Solar Photovoltaics", ps.FLOATING_LABEL})
+        for item in assessments:
+            if item.cost_row is None:
+                with self.subTest(site=item.project.site_name):
+                    self.assertEqual(item.project.technology_type, ps.FLOATING_LABEL)
+                    self.assertFalse(item.is_priced)
         in_scope = {item.project.bucket for item in assessments if item.is_priced}
         self.assertEqual(in_scope, {"consented", "committed"})
 
@@ -858,7 +904,8 @@ class AggregateTest(unittest.TestCase):
                 self.assertLessEqual(row["clearing_gw"], row["total_gw"])
 
     def test_the_ar7_offshore_cohort_requires_more_than_its_strike_at_seven_per_cent(self) -> None:
-        table = cc.cohort_summary(_repriced(), debt_rate=0.07)
+        """With no merchant tail. The central case reverses it (see MerchantTailTest)."""
+        table = cc.cohort_summary(_repriced_zero(), debt_rate=0.07)
         ar7 = table.filter((pl.col("cfd_round") == "AR7") & (pl.col("technology") == "Offshore wind"))
         row = ar7.row(0, named=True)
         self.assertAlmostEqual(row["strike_weighted_2024"], 90.54, places=2)
@@ -878,19 +925,31 @@ class AggregateTest(unittest.TestCase):
         at_zero = selection.filter(pl.col("green_discount_bps") == 0.0)
         at_250 = selection.filter(pl.col("green_discount_bps") == 250.0)
         self.assertGreater(at_zero.height, 0)
-        self.assertEqual(at_250.height, at_zero.height)
-        self.assertFalse(at_zero["clears_fixed_strike"].any())
+        # Committed (post-FID) capacity carries no green-discount row (audit D-M6): only consented does.
+        consented_at_zero = at_zero.filter(pl.col("bucket") == "consented")
+        self.assertEqual(at_250.height, consented_at_zero.height)
+        self.assertTrue((at_250["bucket"] == "consented").all())
+        # The δ = 250 row at 7.00% prices what the undiscounted 4.50% row prices.
+        at_450 = frame.filter(
+            (pl.col("cfd_round") == "AR7a") & (pl.col("technology") == "Solar PV")
+            & (pl.col("debt_rate") == 0.045) & (pl.col("green_discount_bps") == 0.0)
+        )
+        self.assertAlmostEqual(
+            float(at_250["required_tariff_gbp_per_mwh"][0]), float(at_450["required_tariff_gbp_per_mwh"][0]), places=2
+        )
         self.assertTrue(at_250["clears_fixed_strike"].all())
-        self.assertAlmostEqual(float(at_zero["required_tariff_gbp_per_mwh"][0]), 67.21, delta=0.02)
-        self.assertAlmostEqual(float(at_250["required_tariff_gbp_per_mwh"][0]), 62.78, delta=0.02)
         self.assertAlmostEqual(float(at_250["strike_gbp_per_mwh_2024"][0]), 65.23, delta=0.01)
+        # Corrected engine: the AR7a solar cohort clears its strike at 7.00% without a discount.
+        self.assertTrue(at_zero["clears_fixed_strike"].all())
 
     def test_the_rate_profile_is_flat_because_the_cohort_is_homogeneous(self) -> None:
-        profile = cc.rate_profile(_repriced(), round_id="AR7", technology="Offshore wind")
+        profile = cc.rate_profile(_repriced_zero(), round_id="AR7", technology="Offshore wind").sort("debt_rate")
         self.assertEqual(profile["capacity_mw"].unique().to_list(), [10635.0])
-        self.assertEqual(set(profile["clearing_share_pct"].to_list()), {0.0})
         self.assertEqual(profile["required_tariff_gbp_per_mwh"].to_list(),
                          sorted(profile["required_tariff_gbp_per_mwh"].to_list()))
+        shares = profile["clearing_share_pct"].to_list()
+        self.assertEqual(shares, sorted(shares, reverse=True))
+        self.assertEqual(shares[-1], 0.0)
 
     def test_the_largest_projects_table_is_capacity_ordered_and_priced(self) -> None:
         largest = cc.largest_projects(_repriced(), limit=5)
@@ -935,7 +994,14 @@ class OutputTest(unittest.TestCase):
                 Path(directory) / "project_repricing.csv", schema_overrides={"contract_terms": pl.Utf8}
             )
             priced_projects = len({item.project.ref_id for item in _assessments() if item.is_priced})
-            self.assertEqual(repricing.height, priced_projects * len(SMALL_RATES) * len(SMALL_DISCOUNTS))
+            committed = len(
+                {item.project.ref_id for item in _assessments() if item.is_priced and item.project.bucket == "committed"}
+            )
+            # Committed (post-FID) projects carry only the δ = 0 rows (audit D-M6).
+            self.assertEqual(
+                repricing.height,
+                (priced_projects - committed) * len(SMALL_RATES) * len(SMALL_DISCOUNTS) + committed * len(SMALL_RATES),
+            )
             for column in (
                 "ref_id", "site_name", "operator", "technology", "bucket", "cfd_round", "strike_segments",
                 "contract_terms", "strike_assignment", "capacity_mw", "strike_gbp_per_mwh_2024",
@@ -959,10 +1025,20 @@ class OutputTest(unittest.TestCase):
         full = cc.reprice(pool)
         report = cc.markdown_report(assessments=pool)
         clearing = cc.clearing_by_rate(full).filter(pl.col("debt_rate") == 0.07).row(0, named=True)
-        with_250 = cc.clearing_by_rate(full, discount_bps=250.0).filter(pl.col("debt_rate") == 0.07).row(0, named=True)
         self.assertIn(
             f"| 7.00% | 4.50% | {clearing['total_gw']:.2f} | {clearing['clearing_gw']:.2f} | "
-            f"{clearing['clearing_share_pct']:.2f} | {with_250['clearing_gw']:.2f} | "
+            f"{clearing['clearing_share_pct']:.2f} | {clearing['site_total_gw']:.2f} |",
+            report,
+        )
+        consented = cc.clearing_by_rate(full, buckets=("consented",)).filter(pl.col("debt_rate") == 0.07).row(
+            0, named=True
+        )
+        with_250 = cc.clearing_by_rate(full, discount_bps=250.0, buckets=("consented",)).filter(
+            pl.col("debt_rate") == 0.07
+        ).row(0, named=True)
+        self.assertIn(
+            f"| 7.00% | 4.50% | {consented['total_gw']:.2f} | {consented['clearing_gw']:.2f} | "
+            f"{consented['clearing_share_pct']:.2f} | {with_250['clearing_gw']:.2f} | "
             f"{with_250['clearing_share_pct']:.2f} |",
             report,
         )
