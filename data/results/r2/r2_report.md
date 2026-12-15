@@ -69,27 +69,27 @@ Population (audit D-M6): floating offshore identified by REPD site name or LCCC 
 **Thresholds against the AR8 administrative strike price**
 | Technology | Bucket | Term | MW | AR8 cap | Headroom at reference | Fails above (δ=0) | Fails above (δ=250) | Shift (bps) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Solar PV | consented | 20 | 18,944.40 | 75.00 | 44.10 | above 16.0% | above 16.0% |  |
-| Offshore wind | consented | 20 | 16,997.40 | 113.00 | 23.70 | above 16.0% | above 16.0% |  |
-| Onshore wind | consented | 20 | 4,906.10 | 92.00 | 48.60 | above 16.0% | above 16.0% |  |
-| Offshore wind | planning | 20 | 18,658.00 | 113.00 | 23.70 | above 16.0% | above 16.0% |  |
-| Solar PV | planning | 20 | 16,555.60 | 75.00 | 44.10 | above 16.0% | above 16.0% |  |
-| Onshore wind | planning | 20 | 12,628.40 | 92.00 | 48.60 | above 16.0% | above 16.0% |  |
+| Solar PV | consented | 20 | 18,944.40 | 75.00 | 43.50 | above 16.0% | above 16.0% |  |
+| Offshore wind | consented | 20 | 16,997.40 | 113.00 | 23.00 | above 16.0% | above 16.0% |  |
+| Onshore wind | consented | 20 | 4,906.10 | 92.00 | 47.80 | above 16.0% | above 16.0% |  |
+| Offshore wind | planning | 20 | 18,658.00 | 113.00 | 23.00 | above 16.0% | above 16.0% |  |
+| Solar PV | planning | 20 | 16,555.60 | 75.00 | 43.50 | above 16.0% | above 16.0% |  |
+| Onshore wind | planning | 20 | 12,628.40 | 92.00 | 47.80 | above 16.0% | above 16.0% |  |
 
 **AR5 back-test (direction only: the audited basis is the 2025 report, not the bid vintage)**
 | Technology | Debt rate | Required | AR5 cap | Over cap | Audited CAPEX | Audited load factor |
 | --- | --- | --- | --- | --- | --- | --- |
-| Offshore wind | 7.75% | 86.84 | 61.31 | 41.60 | 2,670.00 | 0.48 |
-| Onshore wind | 7.75% | 41.71 | 73.85 | -43.50 | 1,380.00 | 0.36 |
-| Solar PV | 7.75% | 36.60 | 65.49 | -44.10 | 530.00 | 0.12 |
+| Offshore wind | 7.75% | 91.37 | 61.31 | 49.00 | 2,670.00 | 0.48 |
+| Onshore wind | 7.75% | 42.25 | 73.85 | -42.80 | 1,380.00 | 0.36 |
+| Solar PV | 7.75% | 36.97 | 65.49 | -43.50 | 530.00 | 0.12 |
 
 **Vintage reconciliation: offshore required tariff against the net load factor**
 | Net load factor | Debt rate | Required | AR7 clearing | vs AR7 |
 | --- | --- | --- | --- | --- |
-| 0.48 | 7.00% | 86.21 | 91.20 | -5.50 |
-| 0.55 | 7.00% | 73.54 | 91.20 | -19.40 |
-| 0.60 | 7.00% | 66.30 | 91.20 | -27.30 |
-| 0.65 | 7.00% | 60.18 | 91.20 | -34.00 |
+| 0.48 | 7.00% | 87.04 | 91.20 | -4.60 |
+| 0.55 | 7.00% | 74.26 | 91.20 | -18.60 |
+| 0.60 | 7.00% | 66.96 | 91.20 | -26.60 |
+| 0.65 | 7.00% | 60.77 | 91.20 | -33.40 |
 
 **GW clearing the AR8 cap across the grid, δ = 0 bps**
 | Debt rate | Clearing GW | Pipeline GW | Share |

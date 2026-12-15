@@ -1,3 +1,4 @@
+from statistics import NormalDist
 from typing import Annotated, Literal, Optional
 from pydantic import BaseModel, Field, computed_field, model_validator
 
@@ -14,7 +15,44 @@ LEGACY_ENGINE_SETTINGS: dict = {
     "resculpt_capped_debt": False,
     "tax_loss_relief": False,
     "solve_on": "equity_irr",
+    "loan_tenor_within_contract": False,
+    "debt_sizing_case": "p50",
 }
+
+# --------------------------------------------------------------------------------------------------
+# One-year P90 generation for debt sizing (2026-12-15)
+# --------------------------------------------------------------------------------------------------
+# Lenders and rating agencies size renewable project debt on one-year P90 generation: Fitch, S&P,
+# Moody's and DBRS investment-grade criteria for wind all use "P90 (1-year) generation" with a minimum
+# DSCR of 1.30x-1.40x on contracted cash flows (Credit Agricole CIB, *Project Bond Focus - Wind*,
+# August 2020, p. 6, table "Rating Criteria for Investment-Grade Wind Offerings").
+
+#: Standard normal quantile for 90% exceedance, so that P90 = P50 x (1 - z x sigma) for an annual energy
+#: uncertainty sigma expressed as a share of P50 (Gaussian convention; Dobos, Gilman and Kasberg 2012,
+#: Sect. 3, which defines P90 by Phi((x - mu) / sigma) = 0.1).
+P90_Z_SCORE = NormalDist().inv_cdf(0.90)
+
+#: One-year total uncertainty of a pre-construction wind energy estimate, as a share of P50. Lee and Fields
+#: (2021), *An overview of wind-energy-production prediction bias, losses, and uncertainties*, Wind Energy
+#: Science 6, 311-365 (doi:10.5194/wes-6-311-2021), Table B6, compiles the estimated one-year totals:
+#: 10.6% (Stoelinga and Hendrickson 2015, "1-year uncertainty"), 11% (Ostridge 2017, post-2011 projects,
+#: "1-year standard deviation"), 7.9-9.1% (Perry 2017, "1-year uncertainties"); the one offshore analyst
+#: comparison in the table averages 10% (Mortensen and Ejsing Jorgensen 2013). 10% is the round central
+#: value of those entries. The same table's *observed* post-2011 one-year spread is 8% (Ostridge 2017), so
+#: lenders' estimated P90 is the more conservative of the two, which is the one debt is sized on.
+WIND_ONE_YEAR_AEP_UNCERTAINTY = 0.10
+
+#: One-year P90 over P50 annual energy for wind: 1 - 1.2816 x 0.10 = 0.872.
+WIND_P90_ONE_YEAR_RATIO = 1.0 - P90_Z_SCORE * WIND_ONE_YEAR_AEP_UNCERTAINTY
+
+#: One-year P90 over P50 annual energy for solar PV: the empirical P90 and P50 of a 20 MW fixed-tilt PV
+#: plant simulated over the multi-year NSRDB record, 33,604 / 36,533 MWh = 0.920 (Dobos, Gilman and Kasberg,
+#: *P50/P90 Analysis for Solar Energy Systems Using the System Advisor Model*, NREL/CP-6A20-54488, 2012,
+#: Table 3, row P90e and P50e, "Fixed"). Caveat: the site is Phoenix, Arizona, and the spread is weather
+#: variability only, without model or measurement uncertainty; Great Britain's irradiance varies more from
+#: year to year, so the ratio is optimistic for a British plant and is a placeholder until a GB source is
+#: added.
+SOLAR_P90_ONE_YEAR_RATIO = 33604.0 / 36533.0
 
 
 class RenewableProjectAssumptions(BaseModel):
@@ -186,6 +224,74 @@ class RenewableProjectAssumptions(BaseModel):
             ),
         ),
     ] = True
+
+    loan_tenor_within_contract: Annotated[
+        bool,
+        Field(
+            title="Repay Debt Within the Contract Term",
+            description=(
+                "True (default): the loan tenor is capped at revenue_horizon_years, so senior debt is repaid "
+                "from contracted revenue and none is sized on the merchant tail. UK offshore wind CfD "
+                "financings repay by CfD expiry: Dogger Bank A and B debt runs for the construction period "
+                "plus the 15-year CfD, about 19 years in total (Proximo Weekly, 'Offshore wind on steroids', citing a "
+                "source familiar with the deal); "
+                "Walney Extension's GBP 1,289m fully-amortising notes have a 15-year maturity 'which matches "
+                "the length of the long term purchase price agreement' (Credit Agricole CIB, Project Bond "
+                "Focus - Wind, August 2020, p. 5). Rating criteria require a DSCR of 1.70x-2.00x on merchant "
+                "cash flow (same source, p. 6), so debt sized at the contracted DSCR on merchant years "
+                "overstates capacity. False is the legacy behaviour, which sculpted debt beyond the term."
+            ),
+        ),
+    ] = True
+
+    contract_debt_tail_years: Annotated[
+        Optional[int],
+        Field(
+            ge=0,
+            le=10,
+            title="Contract Tail Left After Debt Maturity (years)",
+            description=(
+                "When set, and loan_tenor_within_contract applies with a revenue_horizon_years, the loan "
+                "tenor is the contract term minus this tail, replacing loan_tenor_years; so the tenor "
+                "follows the round's CfD term (15 years for AR1-AR6, 20 from AR7). None (the base default) "
+                "keeps loan_tenor_years, capped at the term. Offshore wind uses 0: UK offshore CfD debt "
+                "has run to CfD expiry, e.g. Dogger Bank A and B (construction plus the 15-year CfD; "
+                "Proximo Weekly, 'Offshore wind on steroids') and Walney Extension (15-year notes 'which "
+                "matches the length of the long term purchase price agreement'; Credit Agricole CIB, "
+                "Project Bond Focus - Wind, August 2020, p. 5). No AR7 tenor is public (Vanguard East and "
+                "West, financial close 11 November 2026), so the 20-year AR7 tenor extends that precedent."
+            ),
+        ),
+    ] = None
+
+    debt_sizing_case: Annotated[
+        Literal["p90_one_year", "p50"],
+        Field(
+            title="Debt Sizing Generation Case",
+            description=(
+                "'p90_one_year' (default): the target DSCR is applied to CFADS at one-year P90 generation "
+                "(p90_one_year_generation_ratio x P50 output), the rating-agency and lender convention "
+                "(Credit Agricole CIB, Project Bond Focus - Wind, August 2020, p. 6). The sized debt service "
+                "is then paid from P50 cash flow, so the realised P50 DSCR exceeds the target. 'p50' is the "
+                "legacy behaviour, which applied the target DSCR to P50 cash flow and overstated debt."
+            ),
+        ),
+    ] = "p90_one_year"
+
+    p90_one_year_generation_ratio: Annotated[
+        float,
+        Field(
+            gt=0,
+            le=1,
+            title="One-Year P90 / P50 Generation",
+            description=(
+                "Ratio of one-year P90 to P50 annual output, used only for debt sizing when "
+                "debt_sizing_case='p90_one_year'. 1.0 (the base default) means no resource uncertainty, as "
+                "for storage; wind and solar classes set WIND_P90_ONE_YEAR_RATIO and "
+                "SOLAR_P90_ONE_YEAR_RATIO, whose sources are documented in this module."
+            ),
+        ),
+    ] = 1.0
 
     tax_loss_relief: Annotated[
         bool,
@@ -590,6 +696,7 @@ class SolarPVAssumptions(RenewableProjectAssumptions):
     dscr: Optional[float] = 1.30
     targetting_dscr: bool = True
     max_debt_pct: float = 0.90
+    p90_one_year_generation_ratio: float = SOLAR_P90_ONE_YEAR_RATIO
 
 
 class UKLargeScaleSolarAssumptions(RenewableProjectAssumptions):
@@ -612,6 +719,7 @@ class UKLargeScaleSolarAssumptions(RenewableProjectAssumptions):
     degradation_rate: float = 0.005
     dscr: Optional[float] = 1.30
     targetting_dscr: bool = True
+    p90_one_year_generation_ratio: float = SOLAR_P90_ONE_YEAR_RATIO
 
 
 class OffshoreWindAssumptions(RenewableProjectAssumptions):
@@ -630,10 +738,12 @@ class OffshoreWindAssumptions(RenewableProjectAssumptions):
     cost_of_equity: Optional[float] = 0.090  # Typical developer post-tax hurdle rate
     tax_rate: float = 0.25  # UK Corporation Tax
     project_lifetime_years: int = 30  # DESNZ operational lifetime
-    loan_tenor_years: Optional[int] = 18  # Typical long-term non-recourse project debt
+    loan_tenor_years: Optional[int] = 18  # used only without a contract term (life-amortised cases)
+    contract_debt_tail_years: Optional[int] = 0  # debt runs to CfD expiry; see the field's description
     degradation_rate: float = 0.004  # 0.4% annual offshore wind degradation
     dscr: Optional[float] = 1.30  # Target debt service coverage
     targetting_dscr: bool = True
+    p90_one_year_generation_ratio: float = WIND_P90_ONE_YEAR_RATIO
 
 
 class FloatingOffshoreWindAssumptions(RenewableProjectAssumptions):
@@ -656,6 +766,7 @@ class FloatingOffshoreWindAssumptions(RenewableProjectAssumptions):
     degradation_rate: float = 0.005
     dscr: Optional[float] = 1.35
     targetting_dscr: bool = True
+    p90_one_year_generation_ratio: float = WIND_P90_ONE_YEAR_RATIO
 
 
 class OnshoreWindAssumptions(RenewableProjectAssumptions):
@@ -678,6 +789,7 @@ class OnshoreWindAssumptions(RenewableProjectAssumptions):
     degradation_rate: float = 0.004
     dscr: Optional[float] = 1.30
     targetting_dscr: bool = True
+    p90_one_year_generation_ratio: float = WIND_P90_ONE_YEAR_RATIO
 
 
 class BESSAssumptions(RenewableProjectAssumptions):

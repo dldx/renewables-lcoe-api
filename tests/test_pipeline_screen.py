@@ -210,8 +210,19 @@ class CrossingTest(unittest.TestCase):
 
 class ThresholdTableTest(unittest.TestCase):
     def test_the_threshold_shift_equals_the_discount_in_debt_rate_space(self) -> None:
-        """At the same effective debt rate the tariff is identical, so the threshold must shift by δ."""
-        table = ps.threshold_table(_grid_zero())
+        """At the same effective debt rate the tariff is identical, so the threshold must shift by δ.
+
+        The identity holds at any hurdle. Since debt is sized on one-year P90 output (2026-12-15) the offshore
+        threshold at the AR8 cap sits near the grid's 16% edge, so the test reads it at a 103 GBP/MWh hurdle,
+        where both thresholds are interior.
+        """
+        grid = _grid_zero().with_columns(
+            pl.when(pl.col("technology") == "Offshore wind")
+            .then(pl.lit(103.0))
+            .otherwise(pl.col("hurdle_gbp_per_mwh"))
+            .alias("hurdle_gbp_per_mwh")
+        )
+        table = ps.threshold_table(grid)
         offshore = table.filter((pl.col("technology") == "Offshore wind") & (pl.col("bucket") == "consented"))
         row = offshore.row(0, named=True)
         self.assertTrue(row["threshold_shift_bps"] is not None)

@@ -14,7 +14,11 @@
   for the rest of the economic life with no revenue.
 * **Debt.** Debt is sculpted to ``CFADS / DSCR`` over the loan tenor and sized at the lower of that NPV and
   the gearing cap. CFADS is post-tax by default (fixed-point iteration, because tax depends on interest),
-  and capped debt is re-sculpted so it amortises across the full tenor.
+  and capped debt is re-sculpted so it amortises across the full tenor. By default the sizing CFADS is
+  taken at one-year P90 generation (``debt_sizing_case``) and the tenor is capped at the contract term
+  (``loan_tenor_within_contract``), or set to the term less ``contract_debt_tail_years`` where that is given
+  (offshore: 0, so 15 years for AR1-AR6 and 20 from AR7); the sized debt service is paid from P50 cash flow. There is no
+  construction period: all capex is spent, and the debt drawn, at financial close (period 0).
 * **Tax.** Losses are carried forward; when the plant closes the unrelieved allowance pool is deducted as a
   balancing allowance and the terminal loss is carried back three years (``tax_loss_relief``).
 * **Solve.** The breakeven tariff sets post-tax equity NPV at the cost of equity to zero, solved by a
@@ -87,6 +91,7 @@ MODEL_COLUMNS = (
     "Price_Index",
     "Operating",
     "Debt_Rate",
+    "Sizing_CFADS_mn",
 )
 
 
@@ -120,6 +125,7 @@ class _Cashflows:
     price_index: np.ndarray
     operating: np.ndarray
     debt_rate: np.ndarray
+    sizing_cfads: np.ndarray
     debt_pct: float
     min_dscr: Optional[float]
     cost_of_equity: float
@@ -305,13 +311,14 @@ def _cashflows(assumptions: RenewableProjectAssumptions, tariff, close_after: Op
     charging_cost = a.charging_cost_per_mwh or 0.0
     real_price = _tariff_by_period(a, tariff, period)
 
-    def _components(flag: np.ndarray):
+    def _components(flag: np.ndarray, output_scale: float = 1.0):
+        # ``output_scale`` < 1 gives the debt-sizing case (one-year P90 output); fixed costs do not scale.
         capacity_mw = np.where(flag, a.capacity_mw, 0.0)
-        capacity_factor = np.where(flag, base_capacity_factor * degradation, 0.0)
+        capacity_factor = np.where(flag, base_capacity_factor * degradation, 0.0) * output_scale
         if bess:
             generation = np.where(
                 flag, a.capacity_mw * a.duration_hours * a.cycles_per_day * 365.0 * degradation, 0.0
-            )
+            ) * output_scale
         else:
             generation = capacity_mw * capacity_factor * 8760.0
         tariff_nominal = real_price * price_index
@@ -342,25 +349,50 @@ def _cashflows(assumptions: RenewableProjectAssumptions, tariff, close_after: Op
     ebitda[0] = 0.0
     cessation_period = int(period[operating].max()) if operating.any() else 0
 
+    # Debt-sizing case: the same plant and closure decision at one-year P90 output (lender convention).
+    sizing_scale = float(a.p90_one_year_generation_ratio) if a.debt_sizing_case == "p90_one_year" else 1.0
+    if sizing_scale != 1.0:
+        sized = _components(operating, sizing_scale)
+        sizing_ebitda = sized[4] - sized[9]
+        sizing_ebitda[0] = 0.0
+    else:
+        sizing_ebitda = ebitda
+
     tenor = int(a.loan_tenor_years or lifetime)
+    if a.loan_tenor_within_contract and horizon is not None:
+        # Debt is repaid from contracted revenue: no senior debt is sized on the merchant tail.
+        if a.contract_debt_tail_years is not None:
+            tenor = max(1, int(horizon) - int(a.contract_debt_tail_years))
+        else:
+            tenor = min(tenor, int(horizon))
     rates = _debt_rates(a, period)
     balancing = bool(a.tax_loss_relief)
     allowances = _allowances(a, capex, lifetime, cessation_period if balancing else lifetime, balancing)
 
+    post_tax = a.cfads_basis == "post_tax"
     tax = np.zeros(lifetime + 1)
+    sizing_tax = np.zeros(lifetime + 1)
     for _ in range(_POST_TAX_MAX_ITERATIONS):
-        cfads = ebitda - tax if a.cfads_basis == "post_tax" else ebitda.copy()
-        debt_pct, bop, interest, amortisation, debt_service, eop = _debt_schedule(a, cfads, capex, rates, tenor)
+        sizing_cfads = sizing_ebitda - sizing_tax if post_tax else sizing_ebitda.copy()
+        debt_pct, bop, interest, amortisation, debt_service, eop = _debt_schedule(
+            a, sizing_cfads, capex, rates, tenor
+        )
         new_tax, taxable = _tax(a, ebitda, interest, allowances, cessation_period)
-        if a.cfads_basis != "post_tax":
-            tax = new_tax
+        if sizing_ebitda is ebitda:
+            new_sizing_tax = new_tax
+        else:
+            new_sizing_tax, _ = _tax(a, sizing_ebitda, interest, allowances, cessation_period)
+        if not post_tax:
+            tax, sizing_tax = new_tax, new_sizing_tax
             break
-        converged = float(np.max(np.abs(new_tax - tax))) <= _POST_TAX_TOLERANCE * max(1.0, capex)
-        tax = new_tax
+        converged = float(np.max(np.abs(new_sizing_tax - sizing_tax))) <= _POST_TAX_TOLERANCE * max(1.0, capex)
+        tax, sizing_tax = new_tax, new_sizing_tax
         if converged:
             break
-    cfads = ebitda - tax if a.cfads_basis == "post_tax" else ebitda.copy()
+    cfads = ebitda - tax if post_tax else ebitda.copy()
     cfads[0] = 0.0
+    sizing_cfads = sizing_ebitda - sizing_tax if post_tax else sizing_ebitda.copy()
+    sizing_cfads[0] = 0.0
 
     with np.errstate(divide="ignore", invalid="ignore"):
         dscr = np.where((period >= 1) & (period <= tenor) & (debt_service > 1e-12), cfads / debt_service, np.nan)
@@ -397,6 +429,7 @@ def _cashflows(assumptions: RenewableProjectAssumptions, tariff, close_after: Op
         price_index=price_index,
         operating=operating,
         debt_rate=rates,
+        sizing_cfads=sizing_cfads,
         debt_pct=debt_pct,
         min_dscr=min_dscr,
         cost_of_equity=float(a.effective_cost_of_equity),
@@ -464,6 +497,7 @@ def _frame(flows: _Cashflows) -> pl.DataFrame:
             "Price_Index": flows.price_index,
             "Operating": flows.operating,
             "Debt_Rate": flows.debt_rate,
+            "Sizing_CFADS_mn": flows.sizing_cfads,
         }
     ).select(MODEL_COLUMNS)
 

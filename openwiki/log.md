@@ -1,5 +1,23 @@
 # Directory Update Log
 
+## 2026-12-15
+* **Implementation & Results (debt tenor and P90 sizing)**: Two new engine defaults, with sources in `schema.py`:
+  * `loan_tenor_within_contract` caps the loan tenor at the CfD term. AR1-AR6 offshore was sculpting 18-year debt on 3 merchant years.
+  * `debt_sizing_case="p90_one_year"` applies the DSCR to CFADS at one-year P90 output. The ratios are wind 0.872 (Lee and Fields 2021, Table B6, 10% one-year uncertainty) and solar 0.920 (Dobos et al. 2012, Table 3, a Phoenix placeholder).
+
+  `LEGACY_ENGINE_SETTINGS` restores both, and the p50/uncapped path reproduces the earlier figures exactly. The model frame gains `Sizing_CFADS_mn`. The construction period is still not modelled: capex is at t=0 with no construction loan or interest during construction.
+
+  Re-ran R1, R1.5, R2, R2.5 and R3, central and `*_merchant_zero/`. Offshore at 7% debt:
+  * AR6 15-year cohorts: required £84.42 → £89.80.
+  * AR7 20-year cohorts: required £86.21 → £88.35 against the £90.54 strike. The share clearing at 7.50% falls from 100% to 61.4%.
+  * Consented contracted GW clearing at 7% with δ = 250 (central): 19.83 → 18.93.
+
+  AR5 back-test (offshore, 7.75%): £86.84 → £91.37 against the £61.31 cap. R2/R3 central still clear at every grid rate.
+
+  **AR7+ offshore tenor 20 years (same day).** New field `contract_debt_tail_years`: tenor = contract term minus the tail. Offshore is set to 0, following Dogger Bank A/B and Walney Extension, whose debt ran to CfD expiry. The tenor is therefore 15 for AR1-AR6 and 20 from AR7. Without a contract term the class default stays at 18, so R1 and the legacy pins are unchanged. Re-ran everything. AR7 offshore at 7%: required £88.35 → £87.04 (strike £90.54), gearing 55.3% → 57.7%. The AR7 cohort now clears 100% up to 7.50% and 61.4% at 8.25%. Zero-merchant AR7: £96.53 → £94.65. R2 zero-merchant offshore threshold: 13.34%. AR6 cohorts and the AR5 back-test are unchanged (15-year term).
+
+  Updated two covenant tests and the threshold-shift test (now read at a £103 hurdle, inside the grid), and added `ContractTenorAndP90SizingTest` (11 tests); the facility-covering-tenor test now reads the tenor from the contract term; 247 pass. Not yet registered in green-rates `citations/references.bib`. See [DCF engine](/concepts/project-finance-dcf-engine.md).
+
 ## 2026-12-13
 * **Implementation & Results (post-contract merchant price)**: Added `merchant_prices.py`: DESNZ *Energy and emissions projections: 2024 to 2050* Annex M baseload prices (Reference, FFP_Low, FFP_High, real 2024 prices), 2025 IMRP capture ratios (wind 0.915, solar 0.826) and the cases `eep_reference` (central), `eep_low`, `eep_high`, `zero`. `pipeline_screen.py`, `delta_requirements.py` and `contracted_cohorts.py` default to the central case and take `--merchant-case`; outputs record the resolved price. Re-ran R2, R3 and R2.5: central in `data/results/r2/`, `r3/`, `contracted_cohorts/`; the no-revenue bound in `*_merchant_zero/` (identical to the 2026-12-09 outputs on common columns). Results that encode the zero case are pinned to `"zero"` in the tests; `tests/test_merchant_prices.py` added; 236 passed. See [DCF engine](/concepts/project-finance-dcf-engine.md).
 

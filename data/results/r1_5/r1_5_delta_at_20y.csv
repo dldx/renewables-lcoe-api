@@ -1,10 +1,10 @@
 technology,engine,tariff_delta0,tariff_delta250,change_pct
 Offshore wind,legacy,111.89,106.4,-4.9
-Offshore wind,corrected,92.95,85.45,-8.1
-Offshore wind,corrected_insured,95.71,88.21,-7.8
+Offshore wind,corrected,93.3,85.84,-8.0
+Offshore wind,corrected_insured,96.13,88.71,-7.7
 Onshore wind,legacy,62.25,56.89,-8.6
-Onshore wind,corrected,53.86,49.61,-7.9
-Onshore wind,corrected_insured,55.66,51.42,-7.6
+Onshore wind,corrected,54.69,50.9,-6.9
+Onshore wind,corrected_insured,56.52,52.76,-6.7
 Solar PV,legacy,68.31,63.58,-6.9
-Solar PV,corrected,57.67,52.92,-8.2
-Solar PV,corrected_insured,59.77,55.02,-7.9
+Solar PV,corrected,58.21,53.75,-7.7
+Solar PV,corrected_insured,60.32,55.88,-7.4

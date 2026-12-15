@@ -30,7 +30,18 @@ from model import (  # noqa: E402
     equity_npv,
     fisher_real_rate,
 )
-from schema import LEGACY_ENGINE_SETTINGS, OffshoreWindAssumptions, RenewableProjectAssumptions  # noqa: E402
+from schema import (  # noqa: E402
+    LEGACY_ENGINE_SETTINGS,
+    SOLAR_P90_ONE_YEAR_RATIO,
+    WIND_P90_ONE_YEAR_RATIO,
+    BESS2HourAssumptions,
+    FloatingOffshoreWindAssumptions,
+    OffshoreWindAssumptions,
+    OnshoreWindAssumptions,
+    RenewableProjectAssumptions,
+    SolarPVAssumptions,
+    UKLargeScaleSolarAssumptions,
+)
 
 
 def crf(rate: float, years: int) -> float:
@@ -216,8 +227,12 @@ class DebtSizingTest(unittest.TestCase):
         tenor = offshore.loan_tenor_years
         cfads = frame.loc[1:tenor, "EBITDA_mn"] - frame.loc[1:tenor, "Tax_Liability_mn"]
         np.testing.assert_allclose(frame.loc[1:tenor, "CFADS_mn"], cfads, rtol=1e-12)
+        service = frame.loc[1:tenor, "Target_Debt_Service_mn"]
         if solved.debt_pct_of_capital_cost < offshore.max_debt_pct:
-            np.testing.assert_allclose(cfads / frame.loc[1:tenor, "Target_Debt_Service_mn"], 1.30, rtol=1e-6)
+            # The covenant binds on the one-year P90 sizing case, after tax ...
+            np.testing.assert_allclose(frame.loc[1:tenor, "Sizing_CFADS_mn"] / service, 1.30, rtol=1e-6)
+            # ... so the P50 case it is paid from covers the same debt service with room to spare.
+            self.assertTrue(bool((cfads / service > 1.30).all()))
 
     def test_pre_tax_cfads_meets_the_covenant_before_tax(self) -> None:
         offshore = _audited_offshore().model_copy(update={"cost_of_debt": 0.075, "cfads_basis": "pre_tax"})
@@ -225,8 +240,16 @@ class DebtSizingTest(unittest.TestCase):
         frame, _, _, _ = calculate_cashflow_for_renewable_project(offshore, tariff, return_model=True)
         frame = frame.to_pandas().set_index("Period")
         tenor = offshore.loan_tenor_years
-        ratio = frame.loc[1:tenor, "EBITDA_mn"] / frame.loc[1:tenor, "Target_Debt_Service_mn"]
+        ratio = frame.loc[1:tenor, "Sizing_CFADS_mn"] / frame.loc[1:tenor, "Target_Debt_Service_mn"]
         np.testing.assert_allclose(ratio, 1.30, rtol=1e-6)
+        # Pre-tax sizing CFADS is EBITDA at P90 output: revenue and variable O&M scale, fixed costs do not.
+        shortfall = 1.0 - offshore.p90_one_year_generation_ratio
+        variable_om = (
+            frame.loc[1:tenor, "Total_Generation_MWh"] * offshore.variable_om_per_mwh / 1000.0
+            * frame.loc[1:tenor, "Price_Index"]
+        )
+        expected = frame.loc[1:tenor, "EBITDA_mn"] - shortfall * (frame.loc[1:tenor, "Total_Revenues_mn"] - variable_om)
+        np.testing.assert_allclose(frame.loc[1:tenor, "Sizing_CFADS_mn"], expected, rtol=1e-9)
 
     def test_dscr_is_null_where_there_is_no_debt_service(self) -> None:
         """Audit D-minor: the realised minimum DSCR was -inf when the tenor outran the revenue horizon."""
@@ -292,7 +315,9 @@ class FacilityDesignTest(unittest.TestCase):
 
     def test_a_facility_covering_the_tenor_equals_a_permanent_discount(self) -> None:
         permanent = calculate_lcoe(self._offshore(green_discount_bps=250.0))
-        covering = calculate_lcoe(self._offshore(green_discount_bps=250.0, green_discount_years=18))
+        # Offshore debt runs to CfD expiry, so the tenor is the contract term.
+        tenor = self._offshore().revenue_horizon_years
+        covering = calculate_lcoe(self._offshore(green_discount_bps=250.0, green_discount_years=tenor))
         self.assertAlmostEqual(permanent, covering, places=6)
 
     def test_a_four_year_facility_delivers_part_of_the_effect(self) -> None:
@@ -315,6 +340,132 @@ class FacilityDesignTest(unittest.TestCase):
         insured = calculate_lcoe(self._offshore(insurance_per_kw_year=11.22, use_of_system_per_kw_year=0.0))
         charged = calculate_lcoe(self._offshore(insurance_per_kw_year=0.0, use_of_system_per_kw_year=11.22))
         self.assertAlmostEqual(insured, charged, places=6)
+
+
+class ContractTenorAndP90SizingTest(unittest.TestCase):
+    """Debt repaid inside the contract term and sized on one-year P90 output (2026-12-15).
+
+    The toy is levered, untaxed and on the flat price basis, so with a 30/MWh tariff P50 CFADS is
+    4.38 x 30 - 20 = 111.4 a year and P90 CFADS at a 0.9 ratio is 0.9 x 4.38 x 30 - 20 = 98.26.
+    """
+
+    TARIFF = 30.0
+    RATIO = 0.9
+    P50_CFADS = GENERATION_THOUSAND_MWH * 30.0 - FIXED_OM
+    P90_CFADS = 0.9 * GENERATION_THOUSAND_MWH * 30.0 - FIXED_OM
+
+    def _levered(self, **update) -> RenewableProjectAssumptions:
+        settings = dict(
+            targetting_dscr=True,
+            debt_pct_of_capital_cost=None,
+            dscr=1.30,
+            max_debt_pct=0.95,
+            price_basis="flat",
+            p90_one_year_generation_ratio=self.RATIO,
+            revenue_horizon_years=15,
+            merchant_price_per_mwh=0.0,
+        )
+        settings.update(update)
+        return _toy(**settings)
+
+    def _run(self, assumptions: RenewableProjectAssumptions):
+        frame, _, _, solved = calculate_cashflow_for_renewable_project(
+            assumptions, self.TARIFF, return_model=True, errors="ignore"
+        )
+        return frame.to_pandas().set_index("Period"), solved
+
+    def test_debt_is_sized_on_p90_and_repaid_within_the_term(self) -> None:
+        frame, solved = self._run(self._levered(loan_tenor_years=20))
+        service = self.P90_CFADS / 1.30
+        self.assertAlmostEqual(solved.debt_pct_of_capital_cost, service * annuity(0.06, 15) / CAPEX, places=10)
+        for period in range(1, 16):
+            self.assertAlmostEqual(frame.loc[period, "Target_Debt_Service_mn"], service, places=8)
+            self.assertAlmostEqual(frame.loc[period, "DSCR"], self.P50_CFADS / service, places=8)
+        self.assertAlmostEqual(frame.loc[15, "Debt_Outstanding_EoP_mn"], 0.0, places=8)
+        for period in range(16, 21):
+            self.assertEqual(frame.loc[period, "Target_Debt_Service_mn"], 0.0)
+
+    def test_the_legacy_tenor_sizes_debt_on_the_merchant_tail(self) -> None:
+        # With the merchant price equal to the tariff the cash flow is level for 20 years; only the cap differs.
+        capped, _ = self._run(self._levered(loan_tenor_years=20, merchant_price_per_mwh=self.TARIFF))
+        _, legacy = self._run(
+            self._levered(loan_tenor_years=20, merchant_price_per_mwh=self.TARIFF, loan_tenor_within_contract=False)
+        )
+        service = self.P90_CFADS / 1.30
+        self.assertAlmostEqual(legacy.debt_pct_of_capital_cost, service * annuity(0.06, 20) / CAPEX, places=10)
+        self.assertEqual(capped.loc[16, "Target_Debt_Service_mn"], 0.0)
+
+    def test_the_cap_never_lengthens_a_shorter_loan(self) -> None:
+        frame, solved = self._run(self._levered(loan_tenor_years=12, revenue_horizon_years=20))
+        service = self.P90_CFADS / 1.30
+        self.assertAlmostEqual(solved.debt_pct_of_capital_cost, service * annuity(0.06, 12) / CAPEX, places=10)
+        self.assertEqual(frame.loc[13, "Target_Debt_Service_mn"], 0.0)
+
+    def test_no_contract_term_leaves_the_tenor_alone(self) -> None:
+        _, solved = self._run(self._levered(loan_tenor_years=18, revenue_horizon_years=None))
+        service = self.P90_CFADS / 1.30
+        self.assertAlmostEqual(solved.debt_pct_of_capital_cost, service * annuity(0.06, 18) / CAPEX, places=10)
+
+    def test_a_contract_tail_sets_the_tenor_from_the_term(self) -> None:
+        # With a zero tail the tenor is the contract term, even where it exceeds loan_tenor_years.
+        frame, solved = self._run(
+            self._levered(loan_tenor_years=12, revenue_horizon_years=18, contract_debt_tail_years=0)
+        )
+        service = self.P90_CFADS / 1.30
+        self.assertAlmostEqual(solved.debt_pct_of_capital_cost, service * annuity(0.06, 18) / CAPEX, places=10)
+        self.assertAlmostEqual(frame.loc[18, "Debt_Outstanding_EoP_mn"], 0.0, places=8)
+        _, tailed = self._run(self._levered(revenue_horizon_years=18, contract_debt_tail_years=2))
+        self.assertAlmostEqual(tailed.debt_pct_of_capital_cost, service * annuity(0.06, 16) / CAPEX, places=10)
+
+    def test_offshore_debt_runs_to_cfd_expiry(self) -> None:
+        offshore = _audited_offshore().model_copy(update={"cost_of_debt": 0.07})
+        for term in (15, 20):
+            terms = offshore.model_copy(update={"revenue_horizon_years": term})
+            frame, _, _, _ = calculate_cashflow_for_renewable_project(
+                terms, calculate_lcoe(terms), return_model=True
+            )
+            services = frame["Target_Debt_Service_mn"].to_numpy()
+            self.assertGreater(services[term], 0.0)
+            self.assertTrue(bool((services[term + 1:] == 0.0).all()))
+        # Without a contract term the class tenor (18) applies, so life-amortised figures are unchanged.
+        life = offshore.model_copy(update={"revenue_horizon_years": None})
+        frame, _, _, _ = calculate_cashflow_for_renewable_project(life, calculate_lcoe(life), return_model=True)
+        services = frame["Target_Debt_Service_mn"].to_numpy()
+        self.assertGreater(services[18], 0.0)
+        self.assertTrue(bool((services[19:] == 0.0).all()))
+
+    def test_the_p50_case_sizes_on_p50_cash_flow(self) -> None:
+        frame, solved = self._run(self._levered(debt_sizing_case="p50"))
+        service = self.P50_CFADS / 1.30
+        self.assertAlmostEqual(solved.debt_pct_of_capital_cost, service * annuity(0.06, 15) / CAPEX, places=10)
+        self.assertAlmostEqual(frame.loc[1, "DSCR"], 1.30, places=10)
+
+    def test_a_unit_ratio_is_the_p50_case(self) -> None:
+        offshore = _audited_offshore().model_copy(update={"cost_of_debt": 0.075})
+        unit = calculate_lcoe(offshore.model_copy(update={"p90_one_year_generation_ratio": 1.0}))
+        p50 = calculate_lcoe(offshore.model_copy(update={"debt_sizing_case": "p50"}))
+        self.assertAlmostEqual(unit, p50, places=8)
+
+    def test_p90_sizing_lowers_gearing_and_raises_the_required_tariff(self) -> None:
+        offshore = _audited_offshore().model_copy(update={"cost_of_debt": 0.075})
+        p90 = calculate_lcoe(offshore)
+        p50 = calculate_lcoe(offshore.model_copy(update={"debt_sizing_case": "p50"}))
+        self.assertGreater(p90, p50)
+
+    def test_ratios_follow_their_sources(self) -> None:
+        # Lee and Fields (2021) Table B6, 10% one-year uncertainty; standard normal 90% quantile 1.2815515655.
+        self.assertAlmostEqual(WIND_P90_ONE_YEAR_RATIO, 1.0 - 1.2815515655446004 * 0.10, places=12)
+        # Dobos, Gilman and Kasberg (2012) Table 3, fixed-tilt PV: P90e 33,604 / P50e 36,533 MWh.
+        self.assertAlmostEqual(SOLAR_P90_ONE_YEAR_RATIO, 33604.0 / 36533.0, places=12)
+        for wind in (OffshoreWindAssumptions(), FloatingOffshoreWindAssumptions(), OnshoreWindAssumptions()):
+            self.assertEqual(wind.p90_one_year_generation_ratio, WIND_P90_ONE_YEAR_RATIO)
+        for solar in (SolarPVAssumptions(), UKLargeScaleSolarAssumptions()):
+            self.assertEqual(solar.p90_one_year_generation_ratio, SOLAR_P90_ONE_YEAR_RATIO)
+        self.assertEqual(BESS2HourAssumptions().p90_one_year_generation_ratio, 1.0)
+
+    def test_the_legacy_settings_switch_both_off(self) -> None:
+        self.assertIs(LEGACY_ENGINE_SETTINGS["loan_tenor_within_contract"], False)
+        self.assertEqual(LEGACY_ENGINE_SETTINGS["debt_sizing_case"], "p50")
 
 
 class LegacyReproductionTest(unittest.TestCase):

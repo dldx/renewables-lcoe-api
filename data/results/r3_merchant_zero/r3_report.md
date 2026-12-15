@@ -18,9 +18,9 @@ Price base: 2024 real GBP (audited cost table `price_year = 2024`); required tar
 | Offshore wind | consented | 11.00% | 0.0 | clears_without_policy | yes | yes | clears_without_policy |
 | Offshore wind | consented | 12.00% | 0.0 | clears_without_policy | yes | yes | clears_without_policy |
 | Offshore wind | consented | 13.00% | 0.0 | clears_without_policy | yes | yes | clears_without_policy |
-| Offshore wind | consented | 14.00% | 72.1 | interpolated_exact_identity | yes | yes | restored_at_100bps |
-| Offshore wind | consented | 15.00% | 172.1 | interpolated_exact_identity | no | yes | restored_at_200bps |
-| Offshore wind | consented | 16.00% | 272.1 | interpolated_exact_identity | no | no | not_restored_at_250bps |
+| Offshore wind | consented | 14.00% | 65.8 | interpolated_exact_identity | yes | yes | restored_at_100bps |
+| Offshore wind | consented | 15.00% | 165.8 | interpolated_exact_identity | no | yes | restored_at_200bps |
+| Offshore wind | consented | 16.00% | 265.8 | interpolated_exact_identity | no | no | not_restored_at_250bps |
 | Offshore wind | planning | 4.50% | 0.0 | clears_without_policy | yes | yes | clears_without_policy |
 | Offshore wind | planning | 5.25% | 0.0 | clears_without_policy | yes | yes | clears_without_policy |
 | Offshore wind | planning | 6.00% | 0.0 | clears_without_policy | yes | yes | clears_without_policy |
@@ -33,9 +33,9 @@ Price base: 2024 real GBP (audited cost table `price_year = 2024`); required tar
 | Offshore wind | planning | 11.00% | 0.0 | clears_without_policy | yes | yes | clears_without_policy |
 | Offshore wind | planning | 12.00% | 0.0 | clears_without_policy | yes | yes | clears_without_policy |
 | Offshore wind | planning | 13.00% | 0.0 | clears_without_policy | yes | yes | clears_without_policy |
-| Offshore wind | planning | 14.00% | 72.1 | interpolated_exact_identity | yes | yes | restored_at_100bps |
-| Offshore wind | planning | 15.00% | 172.1 | interpolated_exact_identity | no | yes | restored_at_200bps |
-| Offshore wind | planning | 16.00% | 272.1 | interpolated_exact_identity | no | no | not_restored_at_250bps |
+| Offshore wind | planning | 14.00% | 65.8 | interpolated_exact_identity | yes | yes | restored_at_100bps |
+| Offshore wind | planning | 15.00% | 165.8 | interpolated_exact_identity | no | yes | restored_at_200bps |
+| Offshore wind | planning | 16.00% | 265.8 | interpolated_exact_identity | no | no | not_restored_at_250bps |
 | Onshore wind | consented | 4.50% | 0.0 | clears_without_policy | yes | yes | clears_without_policy |
 | Onshore wind | consented | 5.25% | 0.0 | clears_without_policy | yes | yes | clears_without_policy |
 | Onshore wind | consented | 6.00% | 0.0 | clears_without_policy | yes | yes | clears_without_policy |
@@ -80,7 +80,7 @@ Price base: 2024 real GBP (audited cost table `price_year = 2024`); required tar
 | Solar PV | consented | 13.00% | 0.0 | clears_without_policy | yes | yes | clears_without_policy |
 | Solar PV | consented | 14.00% | 0.0 | clears_without_policy | yes | yes | clears_without_policy |
 | Solar PV | consented | 15.00% | 0.0 | clears_without_policy | yes | yes | clears_without_policy |
-| Solar PV | consented | 16.00% | 1.8 | interpolated_exact_identity | yes | yes | restored_at_100bps |
+| Solar PV | consented | 16.00% | 0.0 | clears_without_policy | yes | yes | clears_without_policy |
 | Solar PV | planning | 4.50% | 0.0 | clears_without_policy | yes | yes | clears_without_policy |
 | Solar PV | planning | 5.25% | 0.0 | clears_without_policy | yes | yes | clears_without_policy |
 | Solar PV | planning | 6.00% | 0.0 | clears_without_policy | yes | yes | clears_without_policy |
@@ -95,7 +95,7 @@ Price base: 2024 real GBP (audited cost table `price_year = 2024`); required tar
 | Solar PV | planning | 13.00% | 0.0 | clears_without_policy | yes | yes | clears_without_policy |
 | Solar PV | planning | 14.00% | 0.0 | clears_without_policy | yes | yes | clears_without_policy |
 | Solar PV | planning | 15.00% | 0.0 | clears_without_policy | yes | yes | clears_without_policy |
-| Solar PV | planning | 16.00% | 1.8 | interpolated_exact_identity | yes | yes | restored_at_100bps |
+| Solar PV | planning | 16.00% | 0.0 | clears_without_policy | yes | yes | clears_without_policy |
 
 **GW enabled per offered increment, overall (conditional on the debt rate)**
 
@@ -157,10 +157,10 @@ Price base: 2024 real GBP (audited cost table `price_year = 2024`); required tar
 | 15.00% | 100->200 | 35.655 | 53.030 | 88.686 | 88.686 |
 | 15.00% | 200->250 | 0.000 | 88.686 | 88.686 | 88.686 |
 | 15.00% | 0->250 | 35.655 | 53.030 | 88.686 | 88.686 |
-| 16.00% | 0->100 | 35.500 | 17.530 | 53.030 | 88.686 |
+| 16.00% | 0->100 | 0.000 | 53.030 | 53.030 | 88.686 |
 | 16.00% | 100->200 | 0.000 | 53.030 | 53.030 | 88.686 |
 | 16.00% | 200->250 | 0.000 | 53.030 | 53.030 | 88.686 |
-| 16.00% | 0->250 | 35.500 | 17.530 | 53.030 | 88.686 |
+| 16.00% | 0->250 | 0.000 | 53.030 | 53.030 | 88.686 |
 
 **GW enabled per offered increment at δ = 0 -> 250, by technology and bucket**
 
@@ -240,7 +240,7 @@ Price base: 2024 real GBP (audited cost table `price_year = 2024`); required tar
 | Solar PV | consented | 13.00% | 0.000 | 18.944 |
 | Solar PV | consented | 14.00% | 0.000 | 18.944 |
 | Solar PV | consented | 15.00% | 0.000 | 18.944 |
-| Solar PV | consented | 16.00% | 18.944 | 18.944 |
+| Solar PV | consented | 16.00% | 0.000 | 18.944 |
 | Solar PV | planning | 4.50% | 0.000 | 16.556 |
 | Solar PV | planning | 5.25% | 0.000 | 16.556 |
 | Solar PV | planning | 6.00% | 0.000 | 16.556 |
@@ -255,14 +255,14 @@ Price base: 2024 real GBP (audited cost table `price_year = 2024`); required tar
 | Solar PV | planning | 13.00% | 0.000 | 16.556 |
 | Solar PV | planning | 14.00% | 0.000 | 16.556 |
 | Solar PV | planning | 15.00% | 0.000 | 16.556 |
-| Solar PV | planning | 16.00% | 16.556 | 16.556 |
+| Solar PV | planning | 16.00% | 0.000 | 16.556 |
 
 **Project rows: one example per technology at the reference rate** (the full long table is the parquet / gzipped CSV; every row states that costs and tariffs are cohort-level, not project-specific)
 
 | REPD ref | Site | Technology | Status | MW | Region | Debt rate | Threshold | Required δ (bps) | Status |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 2471 | East Anglia 1 North (EA 4) | Offshore wind | Awaiting Construction | 800.000 | Offshore | 9.00% | 13.28% | 0.0 | clears_without_policy |
+| 2471 | East Anglia 1 North (EA 4) | Offshore wind | Awaiting Construction | 800.000 | Offshore | 9.00% | 13.34% | 0.0 | clears_without_policy |
 | 2767 | Chirmorie Wind Farm | Onshore wind | Awaiting Construction | 80.000 | Scotland | 9.00% | 16.00% | 0.0 | clears_without_policy |
-| 1310 | The Hollies Solar Park - Skegness - extension | Solar PV | Awaiting Construction | 1.400 | East Midlands | 9.00% | 15.98% | 0.0 | clears_without_policy |
+| 1310 | The Hollies Solar Park - Skegness - extension | Solar PV | Awaiting Construction | 1.400 | East Midlands | 9.00% | 16.00% | 0.0 | clears_without_policy |
 
 **A single unconditional 'GW enabled by green rates' number does not exist.** The GW a dose enables is the difference between clearing sets at two debt rates, so it is zero while the whole pipeline already clears and zero again once the requirement exceeds the dose. The 0 -> 250 column above is the conditional answer; the overall GW enabled at 0 -> 250 across the grid ranges from 0.00 GW to 35.66 GW.

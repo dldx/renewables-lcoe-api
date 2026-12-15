@@ -3,7 +3,7 @@ type: Concept
 title: Renewable Project Finance DCF Engine
 description: Core mathematical architecture of the period-by-period project finance DCF engine, DSCR debt sculpting, and breakeven tariff root solver.
 tags: [dcf, project-finance, lcoe, dscr, debt-sculpting, root-solver, polars]
-timestamp: 2026-12-09T23:59:00Z
+timestamp: 2026-12-15T23:59:00Z
 ---
 
 # Project Finance DCF Engine Architecture
@@ -59,6 +59,48 @@ resolved price (`merchant_price_gbp_per_mwh`). Caveats: the 2025 capture ratio i
 probably overstates late-life capture. Annex M uses the GDP deflator, the engine CPI. The specification
 band's legacy row is always priced at zero. Tests: `tests/test_merchant_prices.py`.
 
+## Debt Tenor and P90 Sizing (2026-12-15)
+
+Two more `RenewableProjectAssumptions` fields; `schema.LEGACY_ENGINE_SETTINGS` switches both off.
+
+| Field | Default | Meaning |
+| :--- | :--- | :--- |
+| `loan_tenor_within_contract` | `True` | Tenor = min(`loan_tenor_years`, `revenue_horizon_years`). No senior debt is sized on the merchant tail. |
+| `contract_debt_tail_years` | `None`; offshore `0` | When set, tenor = contract term minus this tail, replacing `loan_tenor_years`. Offshore debt therefore runs to CfD expiry: 15 years for AR1-AR6, 20 from AR7. Offshore keeps 18 years only where there is no contract term (life-amortised R1). |
+| `debt_sizing_case` | `"p90_one_year"` | The target DSCR is applied to CFADS at one-year P90 output (`Sizing_CFADS_mn`). The sized debt service is paid from P50 cash flow, so the realised P50 DSCR is about 1.55 for offshore. `"p50"` is legacy. |
+| `p90_one_year_generation_ratio` | wind 0.872, solar 0.920, other 1.0 | One-year P90 / P50 annual output. Revenue, variable O&M and charging scale with it; fixed costs do not. |
+
+Evidence. UK offshore CfD debt is repaid by CfD expiry. For Dogger Bank A/B, the debt runs for construction
+plus the 15-year CfD, about 19 years (Proximo Weekly, "Offshore wind on steroids", unnamed deal source).
+Walney Extension's GBP 1,289m notes have a 15-year maturity matching the CfD (CA-CIB, *Project Bond Focus -
+Wind*, August 2020, p. 5). Rating criteria size wind debt on P90 (1-year) generation, at a minimum DSCR of
+1.30-1.40x on contracted cash flow and 1.70-2.00x on merchant cash flow (same source, p. 6). Wind ratio:
+1 - 1.2816 x 10%. The 10% one-year total uncertainty is the central value of the one-year entries compiled in
+Lee and Fields (2021), *Wind Energy Science* 6, 311-365, doi:10.5194/wes-6-311-2021, Table B6: 10.6%, 11%,
+7.9-9.1%, and an offshore analyst average of 10%. Solar ratio: 33,604 / 36,533 MWh, the fixed-tilt PV P90e /
+P50e (Dobos, Gilman and Kasberg 2012, NREL/CP-6A20-54488, Table 3). That figure covers weather variability
+only, at Phoenix, so it is optimistic for Great Britain and is a placeholder.
+
+**Construction period.** Not modelled. All capex is spent and the debt drawn at financial close (period 0),
+and operation starts in period 1. There is no construction loan, no interest during construction and no
+drawdown profile. The specification band's `capex_plus_10` row (`pipeline_screen.CONSTRUCTION_CAPEX_PROXY`)
+stands in for it.
+
+**Effect** (merchant central / zero, offshore, 7% debt):
+
+| Case | Before | After |
+| :--- | :--- | :--- |
+| 15-year term | £84.42 / £104.07 | £89.80 / £106.48 |
+| 20-year term (18-year tenor) | £86.21 / £94.18 | £88.35 / £96.53 |
+| 20-year term, 20-year tenor (`contract_debt_tail_years=0`) | | £87.04 / £94.65 |
+| Gearing, 20-year term | 66% / 75% | 57.7% / 67.3% (20-year tenor) |
+
+Above the cost of equity, less debt lowers the required tariff, so some high-rate thresholds move up. One
+example is R2 offshore at zero merchant: 13.28% before, 13.57% after. This is a property of the fixed cost of
+equity, not of the sizing. The modelled gearing (58-67% with the 20-year tenor) is below the ~70% reported at financial close for
+East Anglia Three and Dogger Bank C. So either the 10% one-year uncertainty is conservative for offshore, or
+those deals sized on a longer-horizon P90.
+
 ## Overview
 
 Unlike simplified levelised cost approximations, `renewable_lcoe.model` implements institutional project-finance cash flow waterfalls matching non-recourse infrastructure debt conventions:
@@ -88,6 +130,6 @@ Unlike simplified levelised cost approximations, `renewable_lcoe.model` implemen
 
 ## Key Reference Parameters
 
-- **Senior Debt Tenor ($T_{\text{loan}}$):** Typically 15–18 years (aligned with statutory 15-year CfD contracts).
+- **Senior Debt Tenor ($T_{\text{loan}}$):** Capped at the CfD term since 2026-12-15 (see above).
 - **Target DSCR:** 1.25x – 1.35x.
 - **UK Tax Rate:** 25.0%.
