@@ -1,6 +1,6 @@
 from typing import Annotated, Dict, List, Optional, Tuple
 from urllib.parse import urlencode
-from fastapi import FastAPI, Query, Request, Response
+from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import PlainTextResponse, RedirectResponse
 import orjson
@@ -105,5 +105,27 @@ def get_cashflow_json(params: Annotated[CashflowParams, Query()]) -> Dict:
         "tariff": tariff,
         "assumptions": adjusted_assumptions,
     }
+
+@app.get("/resource/{dataset}/{z}/{x}/{y}.png")
+def get_resource_tile(dataset: str, z: int, x: int, y: int) -> Response:
+    """XYZ raster tile of a map-overlay dataset (pvout, wind)."""
+    from pvout_tiles import DATASETS, render_tile
+
+    if dataset not in DATASETS:
+        raise HTTPException(status_code=404, detail=f"unknown dataset {dataset}")
+    if not (0 <= z <= 22 and 0 <= x < 2**z and 0 <= y < 2**z):
+        raise HTTPException(status_code=404, detail=f"invalid tile z={z} x={x} y={y}")
+    return Response(render_tile(dataset, z, x, y), media_type="image/png")
+
+
+@app.get("/solarpv/pvout/{z}/{x}/{y}.png")
+def get_pvout_tile(z: int, x: int, y: int) -> Response:
+    """XYZ raster tile of the Global Solar Atlas PVOUT raster (kWh/kWp/day)."""
+    from pvout_tiles import render_pvout_tile
+
+    if not (0 <= z <= 22 and 0 <= x < 2**z and 0 <= y < 2**z):
+        raise HTTPException(status_code=404, detail=f"invalid tile z={z} x={x} y={y}")
+    return Response(render_pvout_tile(z, x, y), media_type="image/png")
+
 
 app = gr.mount_gradio_app(app, interface, path="/")

@@ -32,4 +32,5 @@ packages = ["renewable_lcoe"]
 [dependency-groups]
 dev = [
     "ipykernel>=6.29.5",
+    "pytest>=9.2.0",
 ]
