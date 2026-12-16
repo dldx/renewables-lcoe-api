@@ -69,12 +69,12 @@ Population (audit D-M6): floating offshore identified by REPD site name or LCCC 
 **Thresholds against the AR8 administrative strike price**
 | Technology | Bucket | Term | MW | AR8 cap | Headroom at reference | Fails above (δ=0) | Fails above (δ=250) | Shift (bps) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Solar PV | consented | 20 | 18,944.40 | 75.00 | 20.70 | above 16.0% | above 16.0% |  |
+| Solar PV | consented | 20 | 18,944.40 | 75.00 | 25.00 | 14.68% | above 16.0% |  |
 | Offshore wind | consented | 20 | 16,997.40 | 113.00 | 16.20 | 13.34% | 15.84% | 250.00 |
-| Onshore wind | consented | 20 | 4,906.10 | 92.00 | 39.40 | above 16.0% | above 16.0% |  |
+| Onshore wind | consented | 20 | 4,906.10 | 92.00 | 42.40 | above 16.0% | above 16.0% |  |
 | Offshore wind | planning | 20 | 18,658.00 | 113.00 | 16.20 | 13.34% | 15.84% | 250.00 |
-| Solar PV | planning | 20 | 16,555.60 | 75.00 | 20.70 | above 16.0% | above 16.0% |  |
-| Onshore wind | planning | 20 | 12,628.40 | 92.00 | 39.40 | above 16.0% | above 16.0% |  |
+| Solar PV | planning | 20 | 16,555.60 | 75.00 | 25.00 | 14.68% | above 16.0% |  |
+| Onshore wind | planning | 20 | 12,628.40 | 92.00 | 42.40 | above 16.0% | above 16.0% |  |
 
 **AR5 back-test (direction only: the audited basis is the 2025 report, not the bid vintage)**
 | Technology | Debt rate | Required | AR5 cap | Over cap | Audited CAPEX | Audited load factor |
@@ -107,8 +107,8 @@ Population (audit D-M6): floating offshore identified by REPD site name or LCCC 
 | 12.00% | 88.69 | 88.69 | 100.00 |
 | 13.00% | 88.69 | 88.69 | 100.00 |
 | 14.00% | 53.03 | 88.69 | 59.80 |
-| 15.00% | 53.03 | 88.69 | 59.80 |
-| 16.00% | 53.03 | 88.69 | 59.80 |
+| 15.00% | 17.53 | 88.69 | 19.80 |
+| 16.00% | 17.53 | 88.69 | 19.80 |
 
 **GW clearing the AR8 cap across the grid, δ = 250 bps**
 | Debt rate | Clearing GW | Pipeline GW | Share |

@@ -254,12 +254,19 @@ class RenewableProjectAssumptions(BaseModel):
                 "When set, and loan_tenor_within_contract applies with a revenue_horizon_years, the loan "
                 "tenor is the contract term minus this tail, replacing loan_tenor_years; so the tenor "
                 "follows the round's CfD term (15 years for AR1-AR6, 20 from AR7). None (the base default) "
-                "keeps loan_tenor_years, capped at the term. Offshore wind uses 0: UK offshore CfD debt "
+                "keeps loan_tenor_years, capped at the term. Passing loan_tenor_years to the constructor without "
+                "this field sets it to None, so an explicit tenor is used; with model_copy, which skips "
+                "validation, set both. Offshore wind uses 0: UK offshore CfD debt "
                 "has run to CfD expiry, e.g. Dogger Bank A and B (construction plus the 15-year CfD; "
                 "Proximo Weekly, 'Offshore wind on steroids') and Walney Extension (15-year notes 'which "
                 "matches the length of the long term purchase price agreement'; Credit Agricole CIB, "
                 "Project Bond Focus - Wind, August 2020, p. 5). No AR7 tenor is public (Vanguard East and "
-                "West, financial close 11 November 2026), so the 20-year AR7 tenor extends that precedent."
+                "West, financial close 11 November 2026), so the 20-year AR7 tenor extends that precedent. "
+                "Onshore wind and large-scale solar also use 0 (2026-12-16), so that all three technologies "
+                "are financed on the same rule: AR7 moved all three from 15 to 20-year contracts (DESNZ, Further "
+                "reforms to the CfD scheme for AR7: government response, 15 July 2025, proposal 2.3). No UK "
+                "onshore or solar CfD debt tenor was found, so for them this is an assumption carried over "
+                "from offshore, not an observed tenor."
             ),
         ),
     ] = None
@@ -568,6 +575,20 @@ class RenewableProjectAssumptions(BaseModel):
         ),
     ] = 0.80
 
+    @property
+    def effective_loan_tenor_years(self) -> int:
+        """Loan tenor the engine sculpts debt over, after the contract-term rules.
+
+        With a contract term and ``loan_tenor_within_contract``: the term less ``contract_debt_tail_years``
+        where that is set, otherwise ``loan_tenor_years`` capped at the term. Without one: ``loan_tenor_years``.
+        """
+        tenor = int(self.loan_tenor_years or self.project_lifetime_years)
+        if self.loan_tenor_within_contract and self.revenue_horizon_years is not None:
+            if self.contract_debt_tail_years is not None:
+                return max(1, int(self.revenue_horizon_years) - int(self.contract_debt_tail_years))
+            return min(tenor, int(self.revenue_horizon_years))
+        return tenor
+
     @computed_field
     @property
     def effective_cost_of_debt(self) -> float:
@@ -656,6 +677,10 @@ class RenewableProjectAssumptions(BaseModel):
 
     @model_validator(mode="after")
     def check_sum_of_parts(self):
+        if "loan_tenor_years" in self.model_fields_set and "contract_debt_tail_years" not in self.model_fields_set:
+            # A tenor given by the caller wins over the class rule "debt runs to contract expiry"; the engine
+            # still caps it at the contract term. model_copy(update=...) is not validated, so it does not do this.
+            self.contract_debt_tail_years = None
         if self.loan_tenor_years is None:
             self.loan_tenor_years = self.project_lifetime_years
         elif self.loan_tenor_years > self.project_lifetime_years:
@@ -715,7 +740,8 @@ class UKLargeScaleSolarAssumptions(RenewableProjectAssumptions):
     cost_of_equity: Optional[float] = 0.085
     tax_rate: float = 0.25  # UK Corporation Tax rate
     project_lifetime_years: int = 35  # DESNZ assumption
-    loan_tenor_years: Optional[int] = 15  # CfD horizon
+    loan_tenor_years: Optional[int] = 15  # used only without a contract term (life-amortised cases)
+    contract_debt_tail_years: Optional[int] = 0  # debt runs to CfD expiry; see the field's description
     degradation_rate: float = 0.005
     dscr: Optional[float] = 1.30
     targetting_dscr: bool = True
@@ -785,7 +811,8 @@ class OnshoreWindAssumptions(RenewableProjectAssumptions):
     cost_of_equity: Optional[float] = 0.085
     tax_rate: float = 0.25
     project_lifetime_years: int = 25
-    loan_tenor_years: Optional[int] = 15
+    loan_tenor_years: Optional[int] = 15  # used only without a contract term (life-amortised cases)
+    contract_debt_tail_years: Optional[int] = 0  # debt runs to CfD expiry; see the field's description
     degradation_rate: float = 0.004
     dscr: Optional[float] = 1.30
     targetting_dscr: bool = True

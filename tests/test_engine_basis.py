@@ -434,6 +434,39 @@ class ContractTenorAndP90SizingTest(unittest.TestCase):
         self.assertGreater(services[18], 0.0)
         self.assertTrue(bool((services[19:] == 0.0).all()))
 
+    def test_onshore_and_solar_debt_runs_to_cfd_expiry(self) -> None:
+        """The same rule as offshore (2026-12-16): 15 years on a 15-year CfD, 20 on a 20-year CfD."""
+        for cls in (OnshoreWindAssumptions, UKLargeScaleSolarAssumptions):
+            for term, tenor in ((15, 15), (20, 20), (None, 15)):
+                with self.subTest(technology=cls.__name__, term=term):
+                    assumptions = cls(cost_of_debt=0.07, revenue_horizon_years=term)
+                    frame, _, _, _ = calculate_cashflow_for_renewable_project(
+                        assumptions, calculate_lcoe(assumptions), return_model=True
+                    )
+                    services = frame["Target_Debt_Service_mn"].to_numpy()
+                    self.assertGreater(services[tenor], 0.0)
+                    self.assertTrue(bool((services[tenor + 1:] == 0.0).all()))
+
+    def test_an_explicit_tenor_overrides_the_contract_rule_and_is_capped(self) -> None:
+        for cls in (OffshoreWindAssumptions, OnshoreWindAssumptions, UKLargeScaleSolarAssumptions):
+            with self.subTest(technology=cls.__name__):
+                common = dict(cost_of_debt=0.07, revenue_horizon_years=20)
+                self.assertEqual(cls(**common).effective_loan_tenor_years, 20)
+                self.assertEqual(cls(**common, loan_tenor_years=25).effective_loan_tenor_years, 20)
+                explicit = cls(**common, loan_tenor_years=12)
+                self.assertEqual(explicit.effective_loan_tenor_years, 12)
+                frame, _, _, _ = calculate_cashflow_for_renewable_project(
+                    explicit, calculate_lcoe(explicit), return_model=True
+                )
+                services = frame["Target_Debt_Service_mn"].to_numpy()
+                self.assertGreater(services[12], 0.0)
+                self.assertTrue(bool((services[13:] == 0.0).all()))
+                # A dump-and-reload keeps the choice, and giving both fields keeps the tail rule.
+                again = cls(**{k: v for k, v in explicit.model_dump().items() if k in cls.model_fields})
+                self.assertEqual(again.effective_loan_tenor_years, 12)
+                both = cls(**common, loan_tenor_years=12, contract_debt_tail_years=2)
+                self.assertEqual(both.effective_loan_tenor_years, 18)
+
     def test_the_p50_case_sizes_on_p50_cash_flow(self) -> None:
         frame, solved = self._run(self._levered(debt_sizing_case="p50"))
         service = self.P50_CFADS / 1.30

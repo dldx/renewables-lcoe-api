@@ -3,7 +3,7 @@ type: Concept
 title: Renewable Project Finance DCF Engine
 description: Core mathematical architecture of the period-by-period project finance DCF engine, DSCR debt sculpting, and breakeven tariff root solver.
 tags: [dcf, project-finance, lcoe, dscr, debt-sculpting, root-solver, polars]
-timestamp: 2026-12-15T23:59:00Z
+timestamp: 2026-12-16T12:00:00Z
 ---
 
 # Project Finance DCF Engine Architecture
@@ -66,7 +66,7 @@ Two more `RenewableProjectAssumptions` fields; `schema.LEGACY_ENGINE_SETTINGS` s
 | Field | Default | Meaning |
 | :--- | :--- | :--- |
 | `loan_tenor_within_contract` | `True` | Tenor = min(`loan_tenor_years`, `revenue_horizon_years`). No senior debt is sized on the merchant tail. |
-| `contract_debt_tail_years` | `None`; offshore `0` | When set, tenor = contract term minus this tail, replacing `loan_tenor_years`. Offshore debt therefore runs to CfD expiry: 15 years for AR1-AR6, 20 from AR7. Offshore keeps 18 years only where there is no contract term (life-amortised R1). |
+| `contract_debt_tail_years` | `None`; offshore, onshore and large-scale solar `0` | When set, tenor = contract term minus this tail, replacing the class-default `loan_tenor_years`. Passing `loan_tenor_years` to the constructor without this field overrides the rule: the explicit tenor is used, capped at the contract term. `model_copy(update=...)` skips validation, so it does not trigger the override; set both fields there. `effective_loan_tenor_years` returns the tenor the model uses. Debt therefore runs to CfD expiry: 15 years for AR1-AR6, 20 from AR7. The class tenors (offshore 18, onshore and solar 15) apply only where there is no contract term (life-amortised R1). Onshore and solar were added on 2026-12-16; see below. |
 | `debt_sizing_case` | `"p90_one_year"` | The target DSCR is applied to CFADS at one-year P90 output (`Sizing_CFADS_mn`). The sized debt service is paid from P50 cash flow, so the realised P50 DSCR is about 1.55 for offshore. `"p50"` is legacy. |
 | `p90_one_year_generation_ratio` | wind 0.872, solar 0.920, other 1.0 | One-year P90 / P50 annual output. Revenue, variable O&M and charging scale with it; fixed costs do not. |
 
@@ -95,11 +95,40 @@ stands in for it.
 | 20-year term, 20-year tenor (`contract_debt_tail_years=0`) | | £87.04 / £94.65 |
 | Gearing, 20-year term | 66% / 75% | 57.7% / 67.3% (20-year tenor) |
 
-Above the cost of equity, less debt lowers the required tariff, so some high-rate thresholds move up. One
-example is R2 offshore at zero merchant: 13.28% before, 13.57% after. This is a property of the fixed cost of
-equity, not of the sizing. The modelled gearing (58-67% with the 20-year tenor) is below the ~70% reported at financial close for
+Less debt lowers the required tariff only once debt costs more than equity after tax relief on interest:
+above cost of equity / (1 - tax rate), which is 12.0% for offshore (9.0% / 0.75) and 11.3% for onshore and
+solar (8.5% / 0.75). Some high-rate thresholds therefore move up. One example is R2 offshore at zero
+merchant: 13.28% before, 13.34% after. This is a property of the fixed cost of equity, not of the sizing.
+(Corrected 2026-12-16: the text said "above the cost of equity" and gave 13.57%, the figure for the
+superseded 18-year tenor.) The modelled gearing (58-67% with the 20-year tenor) is below the ~70% reported at financial close for
 East Anglia Three and Dogger Bank C. So either the 10% one-year uncertainty is conservative for offshore, or
 those deals sized on a longer-horizon P90.
+
+### Onshore wind and solar on the same rule (2026-12-16)
+
+Until this date onshore wind and large-scale solar kept a 15-year tenor on a 20-year CfD while offshore debt
+ran to expiry. Both now use `contract_debt_tail_years=0`. AR7 moved all three technologies from 15 to 20-year
+contracts (DESNZ, *Further reforms to the CfD scheme for AR7: government response*, 15 July 2025, proposal
+2.3). No UK onshore or solar CfD debt tenor was found, so this is an assumption carried over from offshore,
+not an observed tenor. Contracts of 15 years, and all offshore results, are unchanged.
+
+20-year contract, 7% debt, DESNZ-basis insurance included:
+
+| Measure (merchant central / zero) | 15-year tenor | 20-year tenor |
+| :--- | :--- | :--- |
+| Onshore required tariff | £48.07 / £55.78 | £45.99 / £53.03 |
+| Solar required tariff | £42.40 / £59.45 | £40.37 / £56.24 |
+| Onshore gearing | 49.3% / 59.3% | 56.1% / 68.7% |
+| Solar gearing | 42.5% / 62.5% | 48.7% / 73.1% |
+| Onshore saving, permanent 250 bps | £3.14 / £3.79 | £4.31 / £5.25 |
+| Solar saving, permanent 250 bps | £3.12 / £4.47 | £4.21 / £6.36 |
+| Solar AR8 threshold, fixed cost of equity | above 16% / above 16% | above 16% / 14.68% |
+| Solar AR8 threshold, equity-linked | 12.32% / 10.87% | 12.96% / 11.84% |
+| Onshore AR8 threshold, equity-linked | 17.24% / 16.81% | 17.97% / 17.63% |
+
+The zero-merchant solar threshold falls under the fixed cost of equity because, above 11.3%, debt costs more
+than equity after tax and a longer loan carries it for longer. With the cost of equity moving with the debt
+rate, the threshold rises instead. The equity-linked row is the one to quote at high debt rates.
 
 ## Overview
 

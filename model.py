@@ -358,13 +358,8 @@ def _cashflows(assumptions: RenewableProjectAssumptions, tariff, close_after: Op
     else:
         sizing_ebitda = ebitda
 
-    tenor = int(a.loan_tenor_years or lifetime)
-    if a.loan_tenor_within_contract and horizon is not None:
-        # Debt is repaid from contracted revenue: no senior debt is sized on the merchant tail.
-        if a.contract_debt_tail_years is not None:
-            tenor = max(1, int(horizon) - int(a.contract_debt_tail_years))
-        else:
-            tenor = min(tenor, int(horizon))
+    # Debt is repaid from contracted revenue: no senior debt is sized on the merchant tail.
+    tenor = a.effective_loan_tenor_years
     rates = _debt_rates(a, period)
     balancing = bool(a.tax_loss_relief)
     allowances = _allowances(a, capex, lifetime, cessation_period if balancing else lifetime, balancing)

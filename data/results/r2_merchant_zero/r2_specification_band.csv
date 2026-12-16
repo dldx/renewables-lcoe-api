@@ -13,22 +13,22 @@ Offshore wind,allowances_main_rate,"Central, UK capital allowances at the 14% ma
 Onshore wind,legacy,Pre-audit engine (as published in R2/R3; no merchant tail),AR8,92.0,0.07,61.16,33.5,0.22876,0.20376,0.25376,4.99,2.61,2.73,false,0.0
 Onshore wind,indexed_only,D-C1 only: CPI-indexed strike under nominal rates,AR8,92.0,0.07,54.24,41.0,0.3141,0.2891,0.3391,4.78,2.22,2.41,false,0.0
 Onshore wind,indexed_closure,D-C1 + D-C2: plus closure when the merchant margin is negative,AR8,92.0,0.07,52.8,42.6,0.34018,0.31518,0.36518,4.67,2.15,2.33,false,0.0
-Onshore wind,corrected_engine,"Corrected engine (D-C1, D-C2, D-M7, tax-loss relief), no insurance",AR8,92.0,0.07,53.94,41.4,,,,3.81,1.79,1.89,false,0.0
-Onshore wind,central,Central: corrected engine plus DESNZ-basis insurance (D-M3),AR8,92.0,0.07,55.78,39.4,,,,3.79,1.78,1.88,true,0.0
-Onshore wind,equity_linked,"Central, cost of equity moving 1:1 with the debt rate from 7.00% (D-M4)",AR8,92.0,0.07,55.78,39.4,0.16806,0.14306,0.18303,3.79,1.78,1.88,true,0.0
-Onshore wind,capex_plus_10,"Central, capex +10% (construction period / IDC proxy, D-M3)",AR8,92.0,0.07,59.97,34.8,0.34074,0.31574,0.36574,4.18,1.97,2.07,true,0.1
-Onshore wind,equity_linked_capex_plus_10,"Central, equity linked and capex +10%",AR8,92.0,0.07,59.97,34.8,0.15004,0.12504,0.16464,4.18,1.97,2.07,true,0.1
-Onshore wind,gearing_cap_075,"Central, gearing cap 0.75 (D-M7)",AR8,92.0,0.07,55.78,39.4,,,,3.79,1.78,1.88,true,0.0
-Onshore wind,allowances_special_rate,"Central, UK capital allowances at the 6% special rate (D-M3)",AR8,92.0,0.07,55.46,39.7,,,,3.71,1.75,1.84,true,0.0
-Onshore wind,allowances_main_rate,"Central, UK capital allowances at the 14% main rate (D-M3)",AR8,92.0,0.07,53.98,41.3,,,,3.99,1.94,1.98,true,0.0
+Onshore wind,corrected_engine,"Corrected engine (D-C1, D-C2, D-M7, tax-loss relief), no insurance",AR8,92.0,0.07,51.17,44.4,0.3269,0.3019,0.3519,5.28,1.96,2.64,false,0.0
+Onshore wind,central,Central: corrected engine plus DESNZ-basis insurance (D-M3),AR8,92.0,0.07,53.03,42.4,0.31135,0.28635,0.33635,5.25,1.94,2.63,true,0.0
+Onshore wind,equity_linked,"Central, cost of equity moving 1:1 with the debt rate from 7.00% (D-M4)",AR8,92.0,0.07,53.03,42.4,0.17634,0.15134,0.19417,5.25,1.94,2.63,true,0.0
+Onshore wind,capex_plus_10,"Central, capex +10% (construction period / IDC proxy, D-M3)",AR8,92.0,0.07,56.93,38.1,0.25101,0.22601,0.27601,5.8,2.15,2.9,true,0.1
+Onshore wind,equity_linked_capex_plus_10,"Central, equity linked and capex +10%",AR8,92.0,0.07,56.93,38.1,0.15863,0.13363,0.17647,5.8,2.15,2.9,true,0.1
+Onshore wind,gearing_cap_075,"Central, gearing cap 0.75 (D-M7)",AR8,92.0,0.07,53.03,42.4,0.31135,0.28635,0.33635,5.25,1.94,2.63,true,0.0
+Onshore wind,allowances_special_rate,"Central, UK capital allowances at the 6% special rate (D-M3)",AR8,92.0,0.07,52.81,42.6,0.31747,0.29247,0.34247,5.23,2.0,2.62,true,0.0
+Onshore wind,allowances_main_rate,"Central, UK capital allowances at the 14% main rate (D-M3)",AR8,92.0,0.07,52.16,43.3,0.33419,0.30919,0.35919,5.29,2.13,2.64,true,0.0
 Solar PV,legacy,Pre-audit engine (as published in R2/R3; no merchant tail),AR8,75.0,0.07,67.21,10.4,0.10085,0.07585,0.12585,4.43,2.25,2.35,false,0.0
 Solar PV,indexed_only,D-C1 only: CPI-indexed strike under nominal rates,AR8,75.0,0.07,58.99,21.3,0.1414,0.1164,0.1664,4.01,1.95,2.16,false,0.0
 Solar PV,indexed_closure,D-C1 + D-C2: plus closure when the merchant margin is negative,AR8,75.0,0.07,56.71,24.4,0.15637,0.13137,0.18137,5.49,2.58,2.8,false,0.0
-Solar PV,corrected_engine,"Corrected engine (D-C1, D-C2, D-M7, tax-loss relief), no insurance",AR8,75.0,0.07,57.33,23.6,0.1793,0.1543,0.2043,4.49,2.11,2.23,false,0.0
-Solar PV,central,Central: corrected engine plus DESNZ-basis insurance (D-M3),AR8,75.0,0.07,59.45,20.7,0.16513,0.14013,0.19013,4.47,2.1,2.22,true,0.0
-Solar PV,equity_linked,"Central, cost of equity moving 1:1 with the debt rate from 7.00% (D-M4)",AR8,75.0,0.07,59.45,20.7,0.10867,0.08367,0.12266,4.47,2.1,2.22,true,0.0
-Solar PV,capex_plus_10,"Central, capex +10% (construction period / IDC proxy, D-M3)",AR8,75.0,0.07,64.43,14.1,0.12678,0.10178,0.15178,4.93,2.32,2.44,true,0.1
-Solar PV,equity_linked_capex_plus_10,"Central, equity linked and capex +10%",AR8,75.0,0.07,64.43,14.1,0.09438,0.06938,0.10786,4.93,2.32,2.44,true,0.1
-Solar PV,gearing_cap_075,"Central, gearing cap 0.75 (D-M7)",AR8,75.0,0.07,59.45,20.7,0.16513,0.14013,0.19013,4.47,2.1,2.22,true,0.0
-Solar PV,allowances_special_rate,"Central, UK capital allowances at the 6% special rate (D-M3)",AR8,75.0,0.07,57.63,23.2,0.17493,0.14993,0.19993,4.57,2.17,2.27,true,0.0
-Solar PV,allowances_main_rate,"Central, UK capital allowances at the 14% main rate (D-M3)",AR8,75.0,0.07,56.05,25.3,0.17893,0.15393,0.20393,4.87,2.4,2.42,true,0.0
+Solar PV,corrected_engine,"Corrected engine (D-C1, D-C2, D-M7, tax-loss relief), no insurance",AR8,75.0,0.07,54.1,27.9,0.15589,0.13089,0.18089,6.39,2.36,3.2,false,0.0
+Solar PV,central,Central: corrected engine plus DESNZ-basis insurance (D-M3),AR8,75.0,0.07,56.24,25.0,0.1468,0.1218,0.1718,6.36,2.35,3.18,true,0.0
+Solar PV,equity_linked,"Central, cost of equity moving 1:1 with the debt rate from 7.00% (D-M4)",AR8,75.0,0.07,56.24,25.0,0.11835,0.09335,0.137,6.36,2.35,3.18,true,0.0
+Solar PV,capex_plus_10,"Central, capex +10% (construction period / IDC proxy, D-M3)",AR8,75.0,0.07,60.89,18.8,0.12142,0.09642,0.14642,7.01,2.59,3.51,true,0.1
+Solar PV,equity_linked_capex_plus_10,"Central, equity linked and capex +10%",AR8,75.0,0.07,60.89,18.8,0.10378,0.07878,0.12241,7.01,2.59,3.51,true,0.1
+Solar PV,gearing_cap_075,"Central, gearing cap 0.75 (D-M7)",AR8,75.0,0.07,56.24,25.0,0.1468,0.1218,0.1718,5.96,2.35,3.18,true,0.0
+Solar PV,allowances_special_rate,"Central, UK capital allowances at the 6% special rate (D-M3)",AR8,75.0,0.07,54.42,27.4,0.15377,0.12877,0.17877,6.39,2.5,3.21,true,0.0
+Solar PV,allowances_main_rate,"Central, UK capital allowances at the 14% main rate (D-M3)",AR8,75.0,0.07,53.83,28.2,0.15696,0.13196,0.18196,6.45,2.63,3.23,true,0.0

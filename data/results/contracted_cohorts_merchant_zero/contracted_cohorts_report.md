@@ -69,7 +69,7 @@ Engine: CPI-indexed strike at 2.0% CPI under nominal rates; closure when the pos
 | AR3 | Offshore wind | committed | 3 | 5,000.00 | 15 | round_average | 56.68 | 106.48 | -49.80 | -87.87 | 0.00 |
 | AR3 | Onshore wind | consented | 2 | 36.70 | 15 | round_average | 55.74 | 61.25 | -5.51 | -9.88 | 0.00 |
 | AR4 | Onshore wind | committed | 4 | 455.00 | 15 | exact | 59.18 | 61.25 | -2.07 | -3.50 | 0.00 |
-| AR4 | Onshore wind | consented | 1 | 48.00 | 20 | exact | 72.24 | 55.78 | 16.46 | 22.79 | 100.00 |
+| AR4 | Onshore wind | consented | 1 | 48.00 | 20 | exact | 72.24 | 53.03 | 19.21 | 26.60 | 100.00 |
 | AR4 | Solar PV | committed | 10 | 418.90 | 15 | exact|round_average | 64.76 | 65.80 | -1.04 | -1.68 | 11.90 |
 | AR4 | Solar PV | consented | 17 | 660.10 | 15 | round_average | 64.08 | 65.80 | -1.72 | -2.68 | 0.00 |
 | AR5 | Onshore wind | committed | 5 | 416.40 | 15 | exact | 72.86 | 61.25 | 11.61 | 15.94 | 100.00 |
@@ -78,16 +78,16 @@ Engine: CPI-indexed strike at 2.0% CPI under nominal rates; closure when the pos
 | AR5 | Solar PV | consented | 29 | 1,177.30 | 15 | exact | 65.49 | 65.80 | -0.31 | -0.48 | 0.00 |
 | AR6 | Offshore wind | committed | 3 | 5,435.00 | 15 | blended_contracts | 58.27 | 106.48 | -48.20 | -82.95 | 0.00 |
 | AR6 | Offshore wind | consented | 1 | 900.00 | 15 | exact | 82.03 | 106.48 | -24.45 | -29.80 | 0.00 |
-| AR6 | Onshore wind | committed | 5 | 262.80 | 15|15|20 | blended_contracts|exact | 70.99 | 60.99 | 10.01 | 14.09 | 100.00 |
+| AR6 | Onshore wind | committed | 5 | 262.80 | 15|15|20 | blended_contracts|exact | 70.99 | 60.85 | 10.14 | 14.27 | 100.00 |
 | AR6 | Onshore wind | consented | 14 | 717.40 | 15 | blended_contracts|exact | 71.04 | 61.25 | 9.79 | 13.77 | 100.00 |
 | AR6 | Solar PV | committed | 13 | 462.30 | 15 | exact | 69.77 | 65.80 | 3.97 | 5.68 | 100.00 |
 | AR6 | Solar PV | consented | 66 | 2,986.60 | 15 | exact | 69.77 | 65.80 | 3.97 | 5.68 | 100.00 |
 | AR6 & AR7a | Solar PV | consented | 1 | 50.00 | 15 | exact | 69.77 | 65.80 | 3.97 | 5.68 | 100.00 |
 | AR7 | Offshore wind | consented | 6 | 10,635.00 | 20 | exact | 90.54 | 94.65 | -4.11 | -4.55 | 0.00 |
-| AR7a | Onshore wind | committed | 3 | 446.00 | 20 | exact | 72.24 | 55.78 | 16.46 | 22.79 | 100.00 |
-| AR7a | Onshore wind | consented | 19 | 722.30 | 20 | exact | 72.24 | 55.78 | 16.46 | 22.79 | 100.00 |
-| AR7a | Solar PV | committed | 13 | 460.50 | 20 | exact | 65.23 | 59.45 | 5.78 | 8.86 | 100.00 |
-| AR7a | Solar PV | consented | 131 | 4,782.60 | 20 | exact | 65.23 | 59.45 | 5.78 | 8.86 | 100.00 |
+| AR7a | Onshore wind | committed | 3 | 446.00 | 20 | exact | 72.24 | 53.03 | 19.21 | 26.60 | 100.00 |
+| AR7a | Onshore wind | consented | 19 | 722.30 | 20 | exact | 72.24 | 53.03 | 19.21 | 26.60 | 100.00 |
+| AR7a | Solar PV | committed | 13 | 460.50 | 20 | exact | 65.23 | 56.24 | 8.99 | 13.78 | 100.00 |
+| AR7a | Solar PV | consented | 131 | 4,782.60 | 20 | exact | 65.23 | 56.24 | 8.99 | 13.78 | 100.00 |
 
 **Published round capacity against the REPD site capacity that carries the round label (GW)**
 | Round | Technology | Projects | REPD site GW | Published round GW | Difference GW | Difference % |
@@ -145,7 +145,7 @@ Engine: CPI-indexed strike at 2.0% CPI under nominal rates; closure when the pos
 | 10.00% | 7.50% | 19.83 | 6.66 | 33.60 | 9.31 | 46.90 |
 | 11.00% | 8.50% | 19.83 | 2.00 | 10.10 | 9.31 | 46.90 |
 | 12.00% | 9.50% | 19.83 | 2.00 | 10.10 | 6.66 | 33.60 |
-| 13.00% | 10.50% | 19.83 | 1.29 | 6.50 | 2.00 | 10.10 |
+| 13.00% | 10.50% | 19.83 | 1.29 | 6.50 | 6.66 | 33.60 |
 | 14.00% | 11.50% | 19.83 | 0.75 | 3.80 | 2.00 | 10.10 |
 | 15.00% | 12.50% | 19.83 | 0.75 | 3.80 | 1.37 | 6.90 |
 | 16.00% | 13.50% | 19.83 | 0.75 | 3.80 | 0.75 | 3.80 |
@@ -175,9 +175,9 @@ Engine: CPI-indexed strike at 2.0% CPI under nominal rates; closure when the pos
 | Offshore wind | 15 | 86.77 | 92.31 | 106.48 |
 | Offshore wind | 20 | 74.28 | 79.90 | 94.65 |
 | Onshore wind | 15 | 47.57 | 51.42 | 61.25 |
-| Onshore wind | 20 | 44.93 | 48.08 | 55.78 |
+| Onshore wind | 20 | 38.70 | 42.64 | 53.03 |
 | Solar PV | 15 | 49.47 | 53.72 | 65.80 |
-| Solar PV | 20 | 46.68 | 50.38 | 59.45 |
+| Solar PV | 20 | 40.02 | 43.82 | 56.24 |
 
 **The largest priced projects at the reference borrowing cost (7.00% debt, δ = 0)**
 | Project | Operator | Country | Technology | Status | Round | Segment | Assignment | MW | Term | Strike | Strike min | Strike max | Required | Headroom | Headroom % |
@@ -196,4 +196,4 @@ Engine: CPI-indexed strike at 2.0% CPI under nominal rates; closure when the pos
 | East Anglia 2 (EA 2) | Scottish Power Renewables | England | Offshore wind | consented | AR6 | offshore | exact | 900.00 | 15 | 82.03 | 82.03 | 82.03 | 106.48 | -24.45 | -29.80 |
 | Awel y Mor Offshore Wind Farm | RWE Renewables | Wales | Offshore wind | consented | AR7 | offshore | exact | 775.00 | 20 | 91.20 | 91.20 | 91.20 | 94.65 | -3.45 | -3.78 |
 | Longfield | Longfield Solar Energy Farm Limited (part of EDF Renwables) | England | Solar PV | consented | AR6 | solar | exact | 500.00 | 15 | 69.77 | 69.77 | 69.77 | 65.80 | 3.97 | 5.68 |
-| West Burton Solar Project | Island Green Power | England | Solar PV | consented | AR7a | solar | exact | 480.00 | 20 | 65.23 | 65.23 | 65.23 | 59.45 | 5.78 | 8.86 |
+| West Burton Solar Project | Island Green Power | England | Solar PV | consented | AR7a | solar | exact | 480.00 | 20 | 65.23 | 65.23 | 65.23 | 56.24 | 8.99 | 13.78 |
